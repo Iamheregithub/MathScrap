@@ -180,7 +180,8 @@ bool coverWorkflow(UBLessonTools *tools,QString *error)
     auto bar=window->findChild<QToolBar*>("lessonCoverToolbar");
     auto draw=window->findChild<QAction*>("lessonDrawCover");
     auto shadeAction=window->findChild<QAction*>("lessonScreenShade");
-    if(!cover||!bar||!draw||!shadeAction||bar->actions().size()!=3)return fail("Cover tray is not the three approved controls");
+    if (!cover || !bar || !draw || !shadeAction || bar->actions() != QList<QAction*>{draw, shadeAction})
+        return fail("Cover sub-toolbar should contain Draw cover and Screen shade");
     for(const auto &id:{"actionLessonReveal","lessonCoverSelectedReveal","lessonCoverSelectedHide","lessonCoverAllReveal","lessonCoverAllHide","lessonCoverLock","lessonResetReveals"})if(window->findChild<QAction*>(id))return fail("Removed cover command is still registered");
     cover->trigger();QApplication::processEvents();
     if(bar->isHidden()||!draw->isChecked())return fail("Cover did not default to Draw cover");

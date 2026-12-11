@@ -690,17 +690,17 @@ void UBTeachingTools::createShapeToolbar()
         QPixmap pix(36,30);pix.fill(Qt::transparent);QPainter painter(&pix);painter.setRenderHint(QPainter::Antialiasing);painter.setPen(QPen(QColor("#273b3b"),1.4));painter.setBrush(Qt::NoBrush);
         auto paths=UBShapeGeometry::paths(i,(i==9||i==14)?QRectF(7,4,22,22):QRectF(4,4,28,22),mPolygonSides->value());painter.drawPath(paths.visible);painter.drawPath(paths.marker);auto pen=painter.pen();pen.setStyle(Qt::DashLine);painter.setPen(pen);painter.drawPath(paths.hidden);painter.end();
         auto action=new QAction(QIcon(pix),names[i],mShapeBar);
-        int slot=order.indexOf(i);
-        if (slot >= 0) {
-            auto choice = new QToolButton(panel);
-            choice->setDefaultAction(action);
-            choice->setToolTip(shortcuts.contains(i) ? names[i] + "\n" + shortcuts.value(i) : names[i]);
-            choice->setAccessibleName(names[i]);
-            choice->setIconSize(QSize(24, 22));
-            shapes->insertWidget(slot, choice);
-        }
         action->setObjectName(QString("lessonShape%1").arg(i));action->setCheckable(true);group->addAction(action);mShapeChoices<<action;
         connect(action,&QAction::triggered,this,[this,i]{armShape(i);});
+    }
+    for (int type : order) {
+        auto choice = new QToolButton(panel);
+        choice->setDefaultAction(mShapeChoices.at(type));
+        const auto name = names.at(type);
+        choice->setToolTip(shortcuts.contains(type) ? name + "\n" + shortcuts.value(type) : name);
+        choice->setAccessibleName(name);
+        choice->setIconSize(QSize(24, 22));
+        shapes->addWidget(choice);
     }
     mShapeType=qBound(0,settings->value("Teaching/ShapeType",0).toInt(),15);if(mShapeType==1)mShapeType=0;if(mShapeType==2)mShapeType=4;if(mShapeType==6||mShapeType==7)mShapeType=9;mShapeChoices[mShapeType]->setChecked(true);
     auto colourButton=[&](const QString &text,bool border) {
