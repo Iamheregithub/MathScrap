@@ -175,7 +175,7 @@ bool UBLessonTools::eventFilter(QObject *watched,QEvent *event)
     auto board=UBApplication::boardController;if(!board||!board->controlView())return false;
     auto view=board->controlView();
     if(event->type()==QEvent::Move||event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::Hide){
-        if(auto panel=qobject_cast<QWidget*>(watched);panel&&QStringList{"paperDock","paperPenPanel","lessonCoverToolbar","lessonShapeToolbar","paperPages"}.contains(panel->objectName())){
+        if(auto panel=qobject_cast<QWidget*>(watched);panel && (panel == view->viewport() || panel->objectName() == "paperPages")){
             QTimer::singleShot(0,this,[]{if(auto scene=UBApplication::boardController->activeScene())for(auto item:scene->items())if(auto svg=dynamic_cast<UBGraphicsSvgItem*>(item);svg&&svg->isLessonCover())svg->refreshCoverControls();});
         }
     }
@@ -196,7 +196,7 @@ bool UBLessonTools::eventFilter(QObject *watched,QEvent *event)
         position=view->viewport()->mapFromGlobal(e->globalPosF().toPoint());
 #endif
     }else{auto e=static_cast<QMouseEvent*>(event);if(type!=QEvent::MouseMove&&e->button()!=Qt::LeftButton)return false;position=e->pos();}
-    // Tablet packets aimed at floating toolbars can be forwarded to the viewport.
+    // Tablet packets aimed at toolbar controls can be forwarded to the viewport.
     // Only an already-started gesture may continue outside the lesson canvas.
     if(!QRectF(view->viewport()->rect()).contains(position)&&!mShadeDrag&&!mMoveCover&&!mButtonCover&&!mCoverPreview&&!mLockedPress)return false;
     auto scene=board->activeScene();if(!scene)return false;const auto point=view->mapToScene(position.toPoint());

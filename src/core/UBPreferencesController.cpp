@@ -1026,16 +1026,16 @@ void UBPreferencesController::rebuildPreferences()
     };
     auto workspace = page(tr("Workspace"),tr("Choose how MathScrap feels while you teach. Changes take effect immediately."));
     auto workspaceLayout = qobject_cast<QVBoxLayout*>(workspace->layout());
-    auto appearance = new QGroupBox(tr("Floating toolbar and pages"));auto appearanceLayout = new QVBoxLayout(appearance);
+    auto appearance = new QGroupBox(tr("Lesson toolbar and pages"));auto appearanceLayout = new QVBoxLayout(appearance);
     mTouchControls = new QCheckBox(tr("Larger controls for touch and interactive boards"));mTouchControls->setObjectName("preferencesTouchControls");
-    mToolLabels = new QCheckBox(tr("Show tool names on the floating toolbar"));mToolLabels->setObjectName("preferencesToolLabels");
+    mToolLabels = new QCheckBox(tr("Show tool names on the lesson toolbar"));mToolLabels->setObjectName("preferencesToolLabels");
     mShowPages = new QCheckBox(tr("Show the Pages sidebar"));mShowPages->setObjectName("preferencesShowPages");
     for(auto check : {mTouchControls,mToolLabels,mShowPages}) {
         appearanceLayout->addWidget(check);connect(check,&QCheckBox::toggled,this,[this]{applyWorkspacePreferences();});
     }
     auto customize = new QPushButton(tr("Customize workspace…"));customize->setObjectName("preferencesCustomizeWorkspace");
     appearanceLayout->addWidget(customize,0,Qt::AlignLeft);
-    appearanceLayout->addWidget(note(tr("Choose which tools appear, rearrange them, and preview the floating toolbar. Add optional tools through Customize Workspace. The cog in the top toolbar opens Settings & more.")));
+    appearanceLayout->addWidget(note(tr("Choose which tools appear, rearrange them, and preview the lesson toolbar. Add optional tools through Customize Workspace. The cog in the top toolbar opens Settings & more.")));
     connect(customize,&QPushButton::clicked,this,[this]{
         if(auto action=UBApplication::mainWindow->findChild<QAction*>("actionTeachingCustomize")) action->trigger();
         refreshWorkspacePreferences();

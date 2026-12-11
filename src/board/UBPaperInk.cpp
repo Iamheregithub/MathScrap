@@ -5,7 +5,6 @@
 #include <QSvgRenderer>
 #include "gui/UBMainWindow.h"
 #include "gui/UBStylusPalette.h"
-#include "gui/UBZoomPalette.h"
 #include "gui/UBDockPalette.h"
 #include "core/UBApplication.h"
 #include "core/UBApplicationController.h"
@@ -87,7 +86,7 @@ public:
         p->drawText(QRect(frame.left(),frame.bottom()-22,frame.width(),20),Qt::AlignCenter,index.data().toString());p->restore();
     }
 };
-QString panelStyle(){return "QFrame#paperDock,QFrame#paperPenPanel {background:#fffdf7;border:1px solid #ddd7cb;border-radius:16px;} QToolButton {background:transparent;border:1px solid transparent;border-radius:9px;color:#273b3b;padding:5px;} QToolButton:hover {background:#eee9dd;} QToolButton:checked {background:#dceae4;border-color:#77a99a;} QToolButton:pressed {background:#c9ded4;} QLabel {color:#56625b;background:transparent;}";}
+QString toolbarStyle(){return "QFrame#paperTopBar,QFrame#paperToolOptions {background:#f8f5ec;border:0;border-bottom:1px solid #ded8cc;} QToolButton {background:transparent;border:1px solid transparent;border-radius:9px;color:#273b3b;padding:5px;} QToolButton:hover {background:#eee9dd;} QToolButton:checked {background:#dceae4;border-color:#77a99a;} QToolButton:pressed {background:#c9ded4;} QLabel {color:#56625b;background:transparent;}";}
 }
 QStringList UBPaperInk::defaultTools(){return {"actionSelector","actionPen","actionMarker","actionEraser","actionPaperEraseAll","actionLine","actionTeachingShapes","actionLessonCover","actionText","actionTeachingFunctions","actionZoomIn"};}
 QString UBPaperInk::toolLabel(const QString &id){
@@ -97,8 +96,8 @@ QString UBPaperInk::toolLabel(const QString &id){
 QIcon UBPaperInk::toolIcon(const QString &id){return inkIcon(id);}
 void UBPaperInk::applyPreferences(){
     // Applying customization rebuilds the buttons. Cancel any pending hover
-    // before its anchor is destroyed, and close a tray opened by the old setting.
-    closeTray();mHoverAnchor=nullptr;
+    // before its button is destroyed, and close options opened by the old setting.
+    closeOptions();mHoverAnchor=nullptr;
     mPagesOpen=UBSettings::settings()->value("Teaching/PaperInkPages",true).toBool();
     mPageToggle->setChecked(mPagesOpen);rebuild();sync();
 }
@@ -119,7 +118,7 @@ QToolButton *UBPaperInk::button(QAction *source,const QString &label,QWidget *pa
     };
     connect(source,&QAction::changed,b,update);if(dash)connect(dash,&QAction::changed,b,update);if(zoom)connect(zoom,&QAction::changed,b,update);
     connect(proxy,&QAction::triggered,this,[this,source,b,dash,zoom,update]{
-        const bool same=mTrayOpen&&mTrayAction==source->objectName()&&UBDrawingController::drawingController()->stylusTool()==trayTool();
+        const bool same=mOptionsAction==source->objectName()&&UBDrawingController::drawingController()->stylusTool()==optionsTool();
         const int active=UBDrawingController::drawingController()->stylusTool();
         if(zoom&&(active==UBStylusTool::ZoomIn||active==UBStylusTool::ZoomOut))mWindow->actionSelector->trigger();
         else if(zoom&&UBSettings::settings()->value("Teaching/ZoomOutTool",false).toBool())zoom->trigger();
@@ -127,7 +126,7 @@ QToolButton *UBPaperInk::button(QAction *source,const QString &label,QWidget *pa
         // A presentation action can toggle without the exclusive native action
         // emitting changed(). Always reconcile the visible selection state.
         update();
-        if(b->property("paperTray").toBool()){if(same)closeTray();else openTray(b);}
+        if(b->property("paperOptions").toBool()){if(same)closeOptions();else openOptions(source->objectName());}
     });update();
     b->setDefaultAction(proxy);if(source->menu()){b->setMenu(source->menu());b->setPopupMode(QToolButton::InstantPopup);}b->setIconSize(QSize(26,26));return b;
 }
@@ -138,7 +137,7 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
     eraseAll->setIcon(inkIcon("actionPaperEraseAll"));
     eraseAll->setToolTip(tr("Erase all handwriting and highlighting on this page. Undo restores it."));
     connect(eraseAll,&QAction::triggered,this,[this]{
-        closeTray();
+        closeOptions();
         if(auto scene=UBApplication::boardController->activeScene()){
             scene->cancelCircleErase();
             UBApplication::boardController->clearSceneAnnotation();
@@ -179,70 +178,188 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
         if(auto a=mWindow->findChild<QAction*>(id))a->setIcon(inkIcon(id));
     mWindow->setStyleSheet(mWindow->styleSheet()+QString(
         "QMainWindow{background:#f8f5ec;} QMenu {background:#fffdf7;color:#263c3b;border:1px solid #d8d2c5;padding:6px;font-size:13px;} QMenu::item{background:transparent;padding:8px 25px;border-radius:5px;} QMenu::item:selected{background:#dceae4;} QMenu::separator{height:1px;background:#e4ded2;margin:5px;} QDialog{background:#f7f3e9;} QDialog QLabel,QDialog QCheckBox{color:#263c3b;} QDialog QListWidget{background:#fffdf7;border:1px solid #d8d2c5;border-radius:8px;selection-background-color:#dceae4;selection-color:#263c3b;} QDialog QPushButton{background:#fffdf7;border:1px solid #d4cebf;border-radius:7px;padding:7px 14px;}"));
-    mHeader=new QToolBar(tr("Lesson navigation"),mWindow);mHeader->setObjectName("paperTopBar");mHeader->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);mHeader->setMovable(false);mHeader->setFloatable(false);
-    mHeader->setStyleSheet("QToolBar{background:#f8f5ec;border:0;border-bottom:1px solid #ded8cc;spacing:8px;padding:6px;} QToolButton{background:transparent;color:#273b3b;border:1px solid transparent;border-radius:7px;height:30px;min-height:30px;max-height:36px;padding:4px 8px;margin:0;} QToolButton:hover{background:#ebe6da;} QToolButton:checked{background:#dceae4;border-color:#7ba99d;} QLabel{background:transparent;color:#273b3b;}");
-    mHeader->setProperty("paperBaseStyle",mHeader->styleSheet());mHeader->setMaximumHeight(58);mWindow->setMenuWidget(mHeader);
-    auto documents=button(mWindow->actionDocument,tr("Documents"),mHeader);documents->setObjectName("paperDocuments");documents->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);documents->setToolTip(tr("Open your lesson documents"));mHeader->addWidget(documents);
-    mHeader->setIconSize(QSize(26,26));mHeader->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    auto lesson=mHeader->addAction(inkIcon("lesson"),tr("Lesson"));lesson->setObjectName("paperLesson");lesson->setCheckable(true);lesson->setChecked(true);
-    connect(lesson,&QAction::triggered,this,[this,lesson]{mWindow->teachingTabs()->setCurrentIndex(0);lesson->setChecked(true);});
-    auto graph=mHeader->addAction(inkIcon("actionTeachingGraphDesk"),tr("GraphDesk"));graph->setObjectName("paperGraphDesk");graph->setCheckable(true);
-    connect(graph,&QAction::triggered,this,[this,graph]{mWindow->findChild<QAction*>("actionTeachingGraphDesk")->trigger();graph->setChecked(mWindow->teachingTabs()->currentIndex()!=0);});
-    auto spacer=new QWidget;spacer->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);mHeader->addWidget(spacer);
-    for(auto a:{mWindow->actionUndo,mWindow->actionRedo})mHeader->addWidget(button(a,QString(),mHeader));
-    mPageToggle=new QToolButton;mPageToggle->setIcon(inkIcon("pages"));mPageToggle->setToolTip(tr("Show or hide pages"));mPageToggle->setCheckable(true);mPageToggle->setChecked(mPagesOpen);mHeader->addWidget(mPageToggle);
-    connect(mPageToggle,&QToolButton::clicked,this,[this](bool open){mPagesOpen=open;UBSettings::settings()->setValue("Teaching/PaperInkPages",open);UBSettings::settings()->save();layoutPanels();});
-    auto prev=new QToolButton;prev->setIcon(inkIcon("previous"));prev->setToolTip(tr("Previous page"));mHeader->addWidget(prev);connect(prev,&QToolButton::clicked,this,[this]{auto b=UBApplication::boardController;if(b->activeSceneIndex()>0)goToPage(b->activeSceneIndex()-1);});
-    mPageCount=new QLabel;mPageCount->setMinimumWidth(50);mPageCount->setAlignment(Qt::AlignCenter);mHeader->addWidget(mPageCount);
-    auto next=new QToolButton;next->setIcon(inkIcon("next"));next->setToolTip(tr("Next page"));mHeader->addWidget(next);connect(next,&QToolButton::clicked,this,[this]{auto b=UBApplication::boardController;if(b->selectedDocument()&&b->activeSceneIndex()+1<b->selectedDocument()->pageCount())goToPage(b->activeSceneIndex()+1);});
-    auto menu=new QToolButton;menu->setObjectName("paperMenu");menu->setIcon(inkIcon("settings"));menu->setToolTip(tr("Settings & more"));menu->setAccessibleName(tr("Settings & more"));menu->setPopupMode(QToolButton::InstantPopup);
+    mToolbarArea = new QWidget(mWindow);
+    auto toolbarLayout = new QVBoxLayout(mToolbarArea);
+    toolbarLayout->setContentsMargins(0, 0, 0, 0);
+    toolbarLayout->setSpacing(0);
+    mWindow->setMenuWidget(mToolbarArea);
+    mToolbarArea->setAttribute(Qt::WA_NoMousePropagation);
+
+    auto header = new QFrame(mToolbarArea);
+    header->setObjectName("paperTopBar");
+    header->setStyleSheet(toolbarStyle());
+    auto headerLayout = new QHBoxLayout(header);
+    headerLayout->setContentsMargins(8, 3, 8, 3);
+    headerLayout->setSpacing(3);
+    toolbarLayout->addWidget(header);
+
+    auto documents = button(mWindow->actionDocument, tr("Documents"), header);
+    documents->setObjectName("paperDocuments");
+    documents->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    documents->setToolTip(tr("Open your lesson documents"));
+    headerLayout->addWidget(documents);
+
+    auto addNavigation = [header, headerLayout](const QString &id, const QString &label, const QIcon &icon) {
+        auto action = new QAction(icon, label, header);
+        action->setObjectName(id);
+        action->setCheckable(true);
+        auto button = new QToolButton(header);
+        button->setDefaultAction(action);
+        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        button->setIconSize(QSize(22, 22));
+        headerLayout->addWidget(button);
+        return action;
+    };
+    auto lesson = addNavigation("paperLesson", tr("Lesson"), inkIcon("lesson"));
+    lesson->setChecked(true);
+    connect(lesson, &QAction::triggered, this, [this, lesson] {
+        mWindow->teachingTabs()->setCurrentIndex(0);
+        lesson->setChecked(true);
+    });
+    auto graph = addNavigation("paperGraphDesk", tr("GraphDesk"), inkIcon("actionTeachingGraphDesk"));
+    connect(graph, &QAction::triggered, this, [this, graph] {
+        mWindow->findChild<QAction*>("actionTeachingGraphDesk")->trigger();
+        graph->setChecked(mWindow->teachingTabs()->currentIndex() != 0);
+    });
+
+    mDrawingTools = new QFrame(header);
+    mDrawingTools->setObjectName("paperDrawingTools");
+    mDrawingTools->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    mDrawingTools->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(mDrawingTools, &QWidget::customContextMenuRequested, this, [this] {
+        mWindow->findChild<QAction*>("actionTeachingCustomize")->trigger();
+    });
+    auto drawingLayout = new QHBoxLayout(mDrawingTools);
+    // Let the row shrink before the navigation controls. Hidden tools go in Settings.
+    drawingLayout->setSizeConstraint(QLayout::SetNoConstraint);
+    drawingLayout->setContentsMargins(0, 0, 0, 0);
+    drawingLayout->setSpacing(3);
+    headerLayout->addWidget(mDrawingTools, 1);
+    // Keep right-hand navigation at the edge when GraphDesk hides drawing tools.
+    headerLayout->addStretch();
+
+    for (auto action : {mWindow->actionUndo, mWindow->actionRedo})
+        headerLayout->addWidget(button(action, QString(), header));
+
+    mPageToggle = new QToolButton(header);
+    mPageToggle->setIcon(inkIcon("pages"));
+    mPageToggle->setToolTip(tr("Show or hide pages"));
+    mPageToggle->setCheckable(true);
+    mPageToggle->setChecked(mPagesOpen);
+    headerLayout->addWidget(mPageToggle);
+    connect(mPageToggle, &QToolButton::clicked, this, [this](bool open) {
+        mPagesOpen = open;
+        UBSettings::settings()->setValue("Teaching/PaperInkPages", open);
+        UBSettings::settings()->save();
+        layoutPanels();
+    });
+    auto previous = new QToolButton(header);
+    previous->setIcon(inkIcon("previous"));
+    previous->setToolTip(tr("Previous page"));
+    headerLayout->addWidget(previous);
+    connect(previous, &QToolButton::clicked, this, [this] {
+        auto board = UBApplication::boardController;
+        if (board->activeSceneIndex() > 0)
+            goToPage(board->activeSceneIndex() - 1);
+    });
+    mPageCount = new QLabel(header);
+    mPageCount->setMinimumWidth(50);
+    mPageCount->setAlignment(Qt::AlignCenter);
+    headerLayout->addWidget(mPageCount);
+    auto next = new QToolButton(header);
+    next->setIcon(inkIcon("next"));
+    next->setToolTip(tr("Next page"));
+    headerLayout->addWidget(next);
+    connect(next, &QToolButton::clicked, this, [this] {
+        auto board = UBApplication::boardController;
+        if (board->selectedDocument() && board->activeSceneIndex() + 1 < board->selectedDocument()->pageCount())
+            goToPage(board->activeSceneIndex() + 1);
+    });
+    auto menu = new QToolButton(header);
+    menu->setObjectName("paperMenu");
+    menu->setIcon(inkIcon("settings"));
+    menu->setToolTip(tr("Settings & more"));
+    menu->setAccessibleName(tr("Settings & more"));
+    menu->setPopupMode(QToolButton::InstantPopup);
     buildSettingsMenu(menu);
-    mHeader->addWidget(menu);
+    headerLayout->addWidget(menu);
+    auto functions = mWindow->findChild<QAction*>("actionTeachingFunctions");
+    connect(functions->menu(), &QMenu::aboutToShow, this, &UBPaperInk::closeOptions);
+    mNavigationButtons = header->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly);
+
     mPages=new QFrame(view);mPages->setObjectName("paperPages");auto pl=new QVBoxLayout(mPages);pl->setContentsMargins(12,14,12,12);pl->setSpacing(10);
     auto title=new QLabel(tr("Pages"));title->setStyleSheet("font-size:14px;font-weight:600;color:#344a43;");pl->addWidget(title);
     mPageList=new QListWidget;mPageList->setObjectName("paperPageList");mPageList->setItemDelegate(new PaperPageDelegate(mPageList));mPageList->setViewMode(QListView::IconMode);mPageList->setFlow(QListView::TopToBottom);mPageList->setWrapping(false);mPageList->setMovement(QListView::Static);mPageList->setResizeMode(QListView::Adjust);mPageList->setIconSize(QSize(118,82));mPageList->setSpacing(7);mPageList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);pl->addWidget(mPageList);
     mPages->setStyleSheet("QFrame#paperPages{background:#f6f2e8;border:0;border-right:1px solid #ded8cc;} QListWidget{background:transparent;border:0;color:#53625b;outline:0;} QListWidget::item{background:#fffdf8;border:1px solid #ded8cc;border-radius:7px;padding:5px;} QListWidget::item:selected{border:2px solid #c69c47;background:#fbf5e4;color:#6e5429;} QToolButton{background:#fffdf8;border:1px solid #ded8cc;border-radius:8px;padding:8px;}");
     auto add=button(mWindow->actionNewPage,tr("Add page"),mPages);add->setIcon(inkIcon("plus"));add->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);pl->addWidget(add);
     connect(mPageList,&QListWidget::itemClicked,this,[this](QListWidgetItem *item){goToPage(item->data(Qt::UserRole).toInt());});
-    mDock=new QFrame(view);mDock->setObjectName("paperDock");mDock->setStyleSheet(panelStyle());mDock->setContextMenuPolicy(Qt::CustomContextMenu);
-    connect(mDock,&QWidget::customContextMenuRequested,this,[this]{mWindow->findChild<QAction*>("actionTeachingCustomize")->trigger();});auto dl=new QHBoxLayout(mDock);dl->setContentsMargins(10,7,10,7);dl->setSpacing(3);
-    mPenPanel=new QFrame(view);mPenPanel->setObjectName("paperPenPanel");mPenPanel->setStyleSheet(panelStyle());auto penLayout=new QVBoxLayout(mPenPanel);penLayout->setContentsMargins(14,12,14,12);penLayout->setSpacing(9);
-    auto colours=new QGridLayout;colours->setSpacing(7);penLayout->addLayout(colours);
-    for(int i=0;i<10;++i){auto b=new QToolButton;b->setObjectName(QString("paperColour%1").arg(i));b->setCheckable(true);b->setFixedSize(34,32);b->setIconSize(QSize(22,22));colours->addWidget(b,i/5,i%5);mColours<<b;connect(b,&QToolButton::clicked,this,[this,i]{selectTrayTool();UBApplication::boardController->setColorIndex(i);});}
-    auto widths=new QHBoxLayout;penLayout->addLayout(widths);
-    for(int i=0;i<3;++i){auto b=new QToolButton;b->setObjectName(QString("paperWidth%1").arg(i));b->setCheckable(true);b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);b->setIconSize(QSize(48,18));b->setText(QStringList{tr("Thin"),tr("Medium"),tr("Thick")}[i]);widths->addWidget(b);mWidths<<b;
-        connect(b,&QToolButton::clicked,this,[this,i]{selectTrayTool();auto dc=UBDrawingController::drawingController();if(dc->stylusTool()==UBStylusTool::Eraser)dc->setEraserWidthIndex(i);else dc->setLineWidthIndex(i);refreshPen();});}
-    mHoverTimer=new QTimer(this);mHoverTimer->setSingleShot(true);mHoverTimer->setInterval(280);
-    connect(mHoverTimer,&QTimer::timeout,this,[this]{if(UBSettings::settings()->value("Teaching/PenTrayHover",false).toBool()&&mHoverAnchor&&mHoverAnchor->underMouse())openTray(mHoverAnchor);});
-    mCloseTimer=new QTimer(this);mCloseTimer->setSingleShot(true);mCloseTimer->setInterval(350);
-    connect(mCloseTimer,&QTimer::timeout,this,[this]{if(!mTabletUiGesture&&!mPenPanel->underMouse()&&(!mTrayAnchor||!mTrayAnchor->underMouse()))closeTray();});
+    mToolOptions = new QFrame(mToolbarArea);
+    mToolOptions->setObjectName("paperToolOptions");
+    mToolOptions->setStyleSheet(toolbarStyle());
+    auto optionsLayout = new QHBoxLayout(mToolOptions);
+    optionsLayout->setContentsMargins(8, 3, 8, 3);
+    optionsLayout->setSpacing(3);
+    for (int i = 0; i < 10; ++i) {
+        auto swatch = new QToolButton(mToolOptions);
+        swatch->setObjectName(QString("paperColour%1").arg(i));
+        swatch->setCheckable(true);
+        mColours.append(swatch);
+        optionsLayout->addWidget(swatch);
+        connect(swatch, &QToolButton::clicked, this, [this, i] {
+            selectOptionsTool();
+            UBApplication::boardController->setColorIndex(i);
+        });
+    }
+    for (int i = 0; i < 3; ++i) {
+        auto width = new QToolButton(mToolOptions);
+        width->setObjectName(QString("paperWidth%1").arg(i));
+        width->setCheckable(true);
+        width->setIconSize(QSize(24, 14));
+        mWidths.append(width);
+        optionsLayout->addWidget(width);
+        connect(width, &QToolButton::clicked, this, [this, i] {
+            selectOptionsTool();
+            auto dc = UBDrawingController::drawingController();
+            if (dc->stylusTool() == UBStylusTool::Eraser)
+                dc->setEraserWidthIndex(i);
+            else
+                dc->setLineWidthIndex(i);
+            refreshPen();
+        });
+    }
+    optionsLayout->addStretch();
+    toolbarLayout->addWidget(mToolOptions);
+    mToolOptions->hide();
+
+    mHoverTimer = new QTimer(this);
+    mHoverTimer->setSingleShot(true);
+    mHoverTimer->setInterval(280);
+    connect(mHoverTimer, &QTimer::timeout, this, [this] {
+        if (mHoverAnchor && mHoverAnchor->isVisible() && mHoverAnchor->underMouse()
+            && !mTabletUiGesture && QApplication::mouseButtons() == Qt::NoButton
+            && UBSettings::settings()->value("Teaching/PenTrayHover", false).toBool())
+            openOptions(mHoverAnchor->property("paperSource").toString());
+    });
     for(auto bar:mWindow->findChildren<UBDockPalette*>())bar->setBackgroundBrush(QColor("#f1ecdf"));
     connect(mWindow->boardToolBar,&QToolBar::visibilityChanged,this,[this](bool){sync();});
     connect(mWindow->teachingTabs(),&QTabWidget::currentChanged,this,[this,lesson,graph](int index){lesson->setChecked(index==0);graph->setChecked(index!=0);sync();});
-    connect(UBApplication::boardController,&UBBoardController::activeSceneChanged,this,[this]{closeTray();refreshPages();sync();});
-    connect(UBApplication::boardController,&UBBoardController::zoomChanged,this,[this](qreal){scheduleLayout();});
+    connect(UBApplication::boardController,&UBBoardController::activeSceneChanged,this,[this]{closeOptions();refreshPages();sync();});
     auto dc=UBDrawingController::drawingController();
-    connect(dc,&UBDrawingController::stylusToolChanged,this,[this](int,int){closeTray();sync();});
+    connect(dc,&UBDrawingController::stylusToolChanged,this,[this](int,int){closeOptions();sync();});
     connect(dc,&UBDrawingController::colorIndexChanged,this,[this](int){refreshPen();});connect(dc,&UBDrawingController::lineWidthIndexChanged,this,[this](int){refreshPen();});connect(dc,&UBDrawingController::colorPaletteChanged,this,&UBPaperInk::refreshPen);
-    for(const auto &id:QStringList{"actionTeachingShapes","actionLessonCover"})if(auto a=mWindow->findChild<QAction*>(id))connect(a,&QAction::changed,this,[this]{scheduleLayout();});
     auto timer=new QTimer(this);timer->setInterval(3000);connect(timer,&QTimer::timeout,this,[this]{if(mPages->isVisible())refreshPages();});timer->start();
     connect(qApp,&QCoreApplication::aboutToQuit,this,[this,timer]{mClosing=true;timer->stop();qApp->removeEventFilter(this);});
     connect(view,&QObject::destroyed,this,[this]{mClosing=true;});
-    // A widget supports one effect; a later drop shadow would replace opacity.
-    for(auto panel:{mDock,mPenPanel}){auto opacity=new QGraphicsOpacityEffect(panel);opacity->setOpacity(0.8);panel->setGraphicsEffect(opacity);panel->setAttribute(Qt::WA_NoMousePropagation);}
     qApp->installEventFilter(this);adoptContextBars();if(auto lesson=mWindow->findChild<UBLessonTools*>())lesson->applyTouchMode();rebuild();refreshPages();sync();
 }
 void UBPaperInk::adoptContextBars()
 {
-    auto view=UBApplication::boardController->controlView();
     for(const auto &name:QStringList{"lessonShapeToolbar","lessonCoverToolbar"})if(auto bar=mWindow->findChild<QToolBar*>(name)){
-        mWindow->removeToolBarBreak(bar);mWindow->removeToolBar(bar);bar->setParent(view);bar->setWindowFlags(Qt::Widget);bar->setMovable(false);bar->setFloatable(false);bar->setOrientation(Qt::Horizontal);
+        mWindow->removeToolBarBreak(bar);mWindow->removeToolBar(bar);mToolbarArea->layout()->addWidget(bar);
         bar->setProperty("lessonOriginalStyle",QString("QToolBar{background:#fffdf7;border:1px solid #ddd7cb;border-radius:12px;spacing:3px;padding:7px;} QToolButton{color:#2b403b;background:transparent;border:1px solid transparent;border-radius:7px;height:30px;min-height:30px;padding:4px;margin:0;} QToolButton:hover{background:#eee9dd;} QToolButton:checked{background:#dceae4;border-color:#77a99a;} QLabel{color:#53625b;} QComboBox{background:#fffdf7;border:1px solid #d8d1c3;border-radius:5px;padding:4px;}"));
         bar->setProperty("lessonOriginalIconSize",QSize(22,22));bar->setIconSize(QSize(22,22));
         bar->setStyleSheet(bar->property("lessonOriginalStyle").toString());
-        if(name=="lessonShapeToolbar"){
-            auto opacity=new QGraphicsOpacityEffect(bar);opacity->setOpacity(.8);bar->setGraphicsEffect(opacity);
-        }else{
+        if(name=="lessonCoverToolbar"){
             for(auto a:bar->actions()){
                 if(a->text()==tr("Reveal selected")){a->setText(tr("Reveal"));a->setToolTip(tr("Reveal selected covers"));}
                 else if(a->text()==tr("Hide selected")){a->setText(tr("Hide"));a->setToolTip(tr("Hide selected covers"));}
@@ -282,37 +399,69 @@ void UBPaperInk::buildSettingsMenu(QToolButton *button)
 void UBPaperInk::rebuild()
 {
     if(mClosing)return;
-    closeTray();
+    closeOptions();
     if(mOverflowMenu){mOverflowMenu->clear();mOverflowMenu->menuAction()->setVisible(false);}
-    auto layout=qobject_cast<QHBoxLayout*>(mDock->layout());while(auto item=layout->takeAt(0)){delete item->widget();delete item;}
+    auto layout=qobject_cast<QHBoxLayout*>(mDrawingTools->layout());while(auto item=layout->takeAt(0)){delete item->widget();delete item;}
     const QStringList defaults=defaultTools();
     QStringList order=UBSettings::settings()->value("Teaching/BottomOrder",defaults).toStringList();order.removeDuplicates();for(const auto &id:defaults)if(!order.contains(id))order<<id;
-    const QMap<QString,QString> labels={{"actionSelector",tr("Select")},{"actionPen",tr("Pen")},{"actionMarker",tr("Highlight")},{"actionEraser",tr("Eraser")},{"actionPaperEraseAll",tr("Erase All")},{"actionLine",tr("Line")},{"actionTeachingShapes",tr("Shapes")},{"actionLessonCover",tr("Cover")},{"actionText",tr("Text")},{"actionTeachingFunctions",tr("Functions")}};
     const bool touch=UBSettings::settings()->value("Teaching/TouchFriendly",false).toBool();
-    mHeader->setMaximumHeight(touch?70:58);mHeader->setStyleSheet(mHeader->property("paperBaseStyle").toString()+(touch?QString(" QToolButton{height:40px;min-height:40px;max-height:44px;min-width:36px;}"):QString()));
+    for (auto navigation : mNavigationButtons)
+        navigation->setMinimumSize(touch ? QSize(42, 42) : QSize(32, 32));
     for(const auto &id:order){if(id=="actionTeachingDash"||id=="actionZoomOut"||id=="actionPointer")continue;auto source=mWindow->findChild<QAction*>(id);if(!source)continue;
         const bool show=UBSettings::settings()->value("Teaching/Bottom/"+id,defaults.contains(id)).toBool();
         if(!show||!defaults.contains(id)&&!UBSettings::settings()->value("Teaching/Bottom/"+id).isValid()){continue;}
-        auto b=button(source,labels.value(id,source->text()),mDock);const bool showLabels=UBSettings::settings()->value("Teaching/ToolLabels",true).toBool();b->setToolButtonStyle(showLabels?Qt::ToolButtonTextUnderIcon:Qt::ToolButtonIconOnly);b->setFixedSize(showLabels?(id=="actionTeachingFunctions"?(touch?94:84):(touch?76:64)):(touch?64:48),showLabels?(touch?76:62):(touch?64:48));b->setIconSize(touch?QSize(34,34):QSize(26,26));layout->addWidget(b);
-        const bool tray=id=="actionSelector"||id=="actionPen"||id=="actionMarker"||id=="actionEraser"||id=="actionLine";
-        b->setProperty("paperTray",tray);b->setProperty("paperSource",id);
+        const auto label = toolLabel(id);
+        auto b = button(source, label.isEmpty() ? source->text() : label, mDrawingTools);
+        b->setIconSize(touch ? QSize(28, 28) : QSize(22, 22));
+        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        const int minimumLabelWidth = id == "actionLine" ? (touch ? 62 : 53) : 0;
+        b->setProperty("paperLabelWidth", qMax(minimumLabelWidth, b->sizeHint().width()));
+        b->setProperty("paperLabelHeight", qMax(touch ? 53 : 43, b->sizeHint().height()));
+        layout->addWidget(b);
+        const bool hasOptions = id == "actionSelector" || id == "actionPen" || id == "actionMarker"
+                                || id == "actionEraser" || id == "actionLine";
+        b->setProperty("paperOptions", hasOptions);
+        b->setProperty("paperSource", id);
         if(source==mWindow->actionLine)b->setToolTip(tr("Line: double-click to switch solid / dashed"));
     }
-    refreshPen();scheduleLayout();
+    layout->addStretch();
+    layoutDrawingTools();
+    refreshPen();
 }
 void UBPaperInk::refreshPen()
 {
     if(mClosing)return;
-    auto dc=UBDrawingController::drawingController();auto s=UBSettings::settings();const int tool=trayTool();
+    auto dc=UBDrawingController::drawingController();auto s=UBSettings::settings();const int tool=optionsTool();
     const bool touch=s->value("Teaching/TouchFriendly",false).toBool();
     const auto colours=tool==UBStylusTool::Marker?s->markerColors(s->isDarkBackground()):s->penColors(s->isDarkBackground());
-    for(int i=0;i<mColours.size()&&i<colours.size();++i){mColours[i]->setFixedSize(touch?44:34,touch?42:32);mColours[i]->setIconSize(touch?QSize(28,28):QSize(22,22));QPixmap pix(44,44);pix.fill(Qt::transparent);QPainter p(&pix);p.setRenderHint(QPainter::Antialiasing);p.setPen(QPen(QColor("#b8b2a5"),1));auto c=colours[i];c.setAlpha(255);p.setBrush(c);p.drawEllipse(QRectF(3,3,38,38));p.end();mColours[i]->setIcon(QIcon(pix));mColours[i]->setChecked((tool==UBStylusTool::Marker?s->markerColorIndex():s->penColorIndex())==i);mColours[i]->setToolTip(colours[i].name());mColours[i]->setVisible(tool!=UBStylusTool::Eraser);}
+    for(int i=0;i<mColours.size()&&i<colours.size();++i){mColours[i]->setFixedSize(touch?39:31,touch?42:32);mColours[i]->setIconSize(touch?QSize(28,28):QSize(22,22));QPixmap pix(44,44);pix.fill(Qt::transparent);QPainter p(&pix);p.setRenderHint(QPainter::Antialiasing);p.setPen(QPen(QColor("#b8b2a5"),1));auto c=colours[i];c.setAlpha(255);p.setBrush(c);p.drawEllipse(QRectF(3,3,38,38));p.end();mColours[i]->setIcon(QIcon(pix));mColours[i]->setChecked((tool==UBStylusTool::Marker?s->markerColorIndex():s->penColorIndex())==i);mColours[i]->setToolTip(colours[i].name());mColours[i]->setVisible(tool!=UBStylusTool::Eraser);}
     const QString mode=tool==UBStylusTool::Marker?"marker":tool==UBStylusTool::Line?(s->value("Teaching/DashedLines",false).toBool()?"dashed":"solid"):"pen";
     const int colourIndex=tool==UBStylusTool::Marker?s->markerColorIndex():s->penColorIndex();
     const QString colourKey=colours.value(colourIndex).name(QColor::HexRgb).mid(1);
     const int remembered=s->value("Teaching/ColourWidths/"+mode+"/"+colourKey,s->value("Teaching/ColourWidthDefaults/"+mode,0)).toInt();
-    for(int i=0;i<mWidths.size();++i){mWidths[i]->setVisible(tool!=UBStylusTool::Selector);mWidths[i]->setFixedSize(touch?80:66,touch?62:48);mWidths[i]->setText((tool==UBStylusTool::Eraser?QStringList{tr("Small"),tr("Medium"),tr("Large")}:QStringList{tr("Thin"),tr("Medium"),tr("Thick")})[i]);QPixmap pix(96,36);pix.fill(Qt::transparent);QPainter p(&pix);p.setRenderHint(QPainter::Antialiasing);p.setPen(QPen(QColor("#273b3b"),2.+i*3,Qt::SolidLine,Qt::RoundCap));QPainterPath path;path.moveTo(10,24);path.cubicTo(32,2,60,34,86,12);p.drawPath(path);p.end();mWidths[i]->setIcon(QIcon(pix));mWidths[i]->setChecked((tool==UBStylusTool::Eraser?s->eraserWidthIndex():remembered)==i);}
-    mPenPanel->adjustSize();scheduleLayout();
+    const auto widthLabels = tool == UBStylusTool::Eraser
+        ? QStringList{tr("Small"), tr("Medium"), tr("Large")}
+        : QStringList{tr("Thin"), tr("Medium"), tr("Thick")};
+    const int selectedWidth = tool == UBStylusTool::Eraser ? s->eraserWidthIndex() : remembered;
+    for (int i = 0; i < mWidths.size(); ++i) {
+        auto width = mWidths[i];
+        width->setVisible(tool != UBStylusTool::Selector);
+        width->setFixedSize(touch ? 43 : 36, touch ? 42 : 32);
+        width->setToolTip(widthLabels.at(i));
+        width->setAccessibleName(widthLabels.at(i));
+        QPixmap pix(96, 36);
+        pix.fill(Qt::transparent);
+        QPainter painter(&pix);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(QColor("#273b3b"), 2. + i * 3, Qt::SolidLine, Qt::RoundCap));
+        QPainterPath stroke;
+        stroke.moveTo(10, 24);
+        stroke.cubicTo(32, 2, 60, 34, 86, 12);
+        painter.drawPath(stroke);
+        painter.end();
+        width->setIcon(QIcon(pix));
+        width->setChecked(selectedWidth == i);
+    }
 }
 void UBPaperInk::goToPage(int index)
 {
@@ -339,13 +488,13 @@ void UBPaperInk::sync()
 {
     if(mClosing)return;
     const bool board=mWindow->boardToolBar->isVisible();const bool lesson=board&&mWindow->teachingTabs()->currentIndex()==0;
-    mHeader->setVisible(board);mDock->setVisible(lesson);mPages->setVisible(lesson&&mPagesOpen);
+    mToolbarArea->setVisible(board);mDrawingTools->setVisible(lesson);
     for(auto palette:mWindow->findChildren<UBStylusPalette*>())if(lesson)palette->hide();
     if(lesson){UBApplication::boardController->paletteManager()->leftPalette()->hide();UBApplication::boardController->paletteManager()->rightPalette()->setVisible(mLibraryOpen);}
-    auto dc=UBDrawingController::drawingController();const int tool=trayTool();
-    const bool contextual=mWindow->findChild<QAction*>("actionTeachingShapes")->isChecked()||mWindow->findChild<QAction*>("actionLessonCover")->isChecked();
-    mPenPanel->setVisible(mTrayOpen&&lesson&&!contextual&&(tool==UBStylusTool::Pen||tool==UBStylusTool::Marker||tool==UBStylusTool::Line||tool==UBStylusTool::Eraser||tool==UBStylusTool::Selector));
-    refreshPen();layoutPanels();
+    if (!lesson)
+        closeOptions();
+    refreshPen();
+    layoutPanels();
 }
 void UBPaperInk::scheduleLayout()
 {
@@ -356,63 +505,84 @@ void UBPaperInk::layoutPanels()
 {
     if(mClosing)return;
     auto view=UBApplication::boardController->controlView();if(!view)return;
-    const bool touch=UBSettings::settings()->value("Teaching/TouchFriendly",false).toBool();
-    const int rail=mPagesOpen&&view->width()>740?158:0;view->setPaperInkMargins(rail);
-    mPages->setGeometry(0,0,rail,view->height());mPages->setVisible(mDock->isVisible()&&rail>0);mPages->raise();
-    const int left=rail+12;
-    int right=view->width()-12;
-    if (auto zoom=UBApplication::boardController->controlContainer()->findChild<UBZoomPalette*>();
-        zoom && zoom->isVisible())
-        right=qMin(right,zoom->mapTo(view,QPoint(0,0)).x()-12);
-    const int available=qMax(220,right-left);mDock->adjustSize();
-    // Keep configured tools reachable from the top menu on narrow windows.
-    if(mOverflowMenu)mOverflowMenu->clear();
-    for(int i=0;i<mDock->layout()->count();++i)if(auto b=qobject_cast<QToolButton*>(mDock->layout()->itemAt(i)->widget()))b->show();
-    mDock->layout()->activate();
-    for(int i=mDock->layout()->count()-1;i>=0&&mDock->sizeHint().width()>available;--i){
-        auto b=qobject_cast<QToolButton*>(mDock->layout()->itemAt(i)->widget());if(!b)continue;
-        b->hide();if(mOverflowMenu)mOverflowMenu->insertAction(mOverflowMenu->actions().value(0),b->defaultAction());mDock->layout()->invalidate();mDock->layout()->activate();
-    }
-    if(mOverflowMenu)mOverflowMenu->menuAction()->setVisible(!mOverflowMenu->actions().isEmpty());
-    mDock->adjustSize();mDock->move(left+(available-mDock->width())/2,view->height()-mDock->height()-14);mDock->raise();
-    mPenPanel->adjustSize();const int anchor=mTrayAnchor&&!mTrayAnchor->isHidden()?mTrayAnchor->mapTo(view,QPoint(mTrayAnchor->width()/2,0)).x():mDock->x()+mDock->width()/2;mPenPanel->move(qBound(left,anchor-mPenPanel->width()/2,qMax(left,view->width()-mPenPanel->width()-12)),mDock->y()-mPenPanel->height()-9);mPenPanel->raise();
-    const bool lesson=mDock->isVisible();auto dc=UBDrawingController::drawingController();const int tool=trayTool();
-    bool context=false;
-    for(const auto &name:QStringList{"lessonShapeToolbar","lessonCoverToolbar"})if(auto bar=mWindow->findChild<QToolBar*>(name)){
-        if(!bar->isHidden()&&lesson){
-            context=true;
-            bar->setMaximumWidth(available);bar->adjustSize();auto anchor=mDock->findChild<QToolButton*>(name=="lessonShapeToolbar"?"paper-actionTeachingShapes":"paper-actionLessonCover");const int centre=anchor&&!anchor->isHidden()?anchor->mapTo(view,QPoint(anchor->width()/2,0)).x():mDock->x()+mDock->width()/2;bar->move(qBound(left,centre-bar->width()/2,qMax(left,view->width()-bar->width()-12)),mDock->y()-bar->height()-9);bar->raise();}
-    }
-    mPenPanel->setVisible(mTrayOpen&&lesson&&!context&&(tool==UBStylusTool::Pen||tool==UBStylusTool::Marker||tool==UBStylusTool::Line||tool==UBStylusTool::Eraser||tool==UBStylusTool::Selector));
+    const int rail = mPagesOpen && mDrawingTools->isVisible() && view->width() > 740 ? 158 : 0;
+    view->setPaperInkMargins(rail);
+    mPages->setGeometry(0, 0, rail, view->height());
+    mPages->setVisible(rail > 0);
+    mPages->raise();
+    layoutDrawingTools();
 }
-int UBPaperInk::trayTool() const
+void UBPaperInk::layoutDrawingTools()
 {
-    if(mTrayAction=="actionSelector")return UBStylusTool::Selector;
-    if(mTrayAction=="actionMarker")return UBStylusTool::Marker;
-    if(mTrayAction=="actionEraser")return UBStylusTool::Eraser;
-    if(mTrayAction=="actionLine")return UBStylusTool::Line;
+    auto layout = mDrawingTools->layout();
+    const auto margins = layout->contentsMargins();
+    int remaining = mDrawingTools->width() - margins.left() - margins.right();
+    const auto settings = UBSettings::settings();
+    const bool touch = settings->value("Teaching/TouchFriendly", false).toBool();
+    const auto buttons = mDrawingTools->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly);
+    int labelledWidth = qMax(0, int(buttons.size()) - 1) * layout->spacing();
+    for (auto button : buttons)
+        labelledWidth += button->property("paperLabelWidth").toInt();
+    const bool labels = settings->value("Teaching/ToolLabels", true).toBool() && labelledWidth <= remaining;
+    QList<QAction*> overflow;
+    bool full = false;
+    for (auto button : buttons) {
+        button->setToolButtonStyle(labels ? Qt::ToolButtonTextUnderIcon : Qt::ToolButtonIconOnly);
+        button->setFixedSize(labels ? button->property("paperLabelWidth").toInt() : (touch ? 44 : 36),
+                             labels ? button->property("paperLabelHeight").toInt() : (touch ? 44 : 36));
+        full = full || remaining < button->width();
+        button->setVisible(!full);
+        if (full)
+            overflow.append(button->menu()
+                ? mWindow->findChild<QAction*>(button->property("paperSource").toString())
+                : button->defaultAction());
+        remaining -= button->width() + layout->spacing();
+    }
+    if (mOverflowMenu->actions() != overflow) {
+        mOverflowMenu->clear();
+        mOverflowMenu->addActions(overflow);
+    }
+    mOverflowMenu->menuAction()->setVisible(!overflow.isEmpty());
+}
+int UBPaperInk::optionsTool() const
+{
+    if(mOptionsAction=="actionSelector")return UBStylusTool::Selector;
+    if(mOptionsAction=="actionMarker")return UBStylusTool::Marker;
+    if(mOptionsAction=="actionEraser")return UBStylusTool::Eraser;
+    if(mOptionsAction=="actionLine")return UBStylusTool::Line;
     return UBStylusTool::Pen;
 }
-void UBPaperInk::openTray(QToolButton *anchor)
+void UBPaperInk::openOptions(const QString &action)
 {
-    if(!anchor||mClosing)return;
-    mCloseTimer->stop();mTrayAnchor=anchor;mTrayAction=anchor->property("paperSource").toString();mTrayOpen=true;
-    refreshPen();layoutPanels();
+    if (mClosing || !mDrawingTools->isVisible())
+        return;
+    auto shape = mWindow->findChild<QToolBar*>("lessonShapeToolbar");
+    auto cover = mWindow->findChild<QToolBar*>("lessonCoverToolbar");
+    if (!shape->isHidden() || !cover->isHidden())
+        return;
+    mOptionsAction = action;
+    refreshPen();
+    mToolOptions->show();
 }
-void UBPaperInk::closeTray()
+void UBPaperInk::closeOptions()
 {
-    mTrayOpen=false;if(mHoverTimer)mHoverTimer->stop();if(mCloseTimer)mCloseTimer->stop();
-    if(mPenPanel)mPenPanel->hide();
+    mOptionsAction.clear();
+    if (mHoverTimer)
+        mHoverTimer->stop();
+    if (mToolOptions)
+        mToolOptions->hide();
 }
-void UBPaperInk::selectTrayTool()
+void UBPaperInk::selectOptionsTool()
 {
-    const QString id=mTrayAction;auto anchor=mTrayAnchor;
-    auto dc=UBDrawingController::drawingController();
-    if(dc->stylusTool()!=trayTool()){
-        if(id=="actionLine")dc->setLineTool(UBSettings::settings()->value("Teaching/DashedLines",false).toBool());
-        else if(auto source=mWindow->findChild<QAction*>(id))source->trigger();
-        if(anchor)openTray(anchor);
-    }
+    const QString id = mOptionsAction;
+    auto dc = UBDrawingController::drawingController();
+    if (dc->stylusTool() == optionsTool())
+        return;
+    if (id == "actionLine")
+        dc->setLineTool(UBSettings::settings()->value("Teaching/DashedLines", false).toBool());
+    else if (auto source = mWindow->findChild<QAction*>(id))
+        source->trigger();
+    openOptions(id);
 }
 bool UBPaperInk::routeTabletEvent(QWidget *receiver,QTabletEvent *event)
 {
@@ -422,7 +592,7 @@ bool UBPaperInk::routeTabletEvent(QWidget *receiver,QTabletEvent *event)
     const QPointF global=event->globalPosF();
 #endif
     const auto type=event->type();
-    // Popups are top-level widgets, outside the floating-toolbar ancestry.
+    // Popups are top-level widgets, outside the toolbar hierarchy.
     // Route every packet while a popup is open, including taps outside it.
     if(auto popup=QApplication::activePopupWidget()){
         event->accept();
@@ -462,7 +632,7 @@ bool UBPaperInk::routeTabletEvent(QWidget *receiver,QTabletEvent *event)
     // and hovering must never prevent the next tip-down from reaching a control.
     if(type==QEvent::TabletPress){
         mTabletDoubleClick=false;
-        const QList<QWidget*> roots={mPenPanel,mDock,mHeader,mPages,mWindow->findChild<QToolBar*>("lessonShapeToolbar"),mWindow->findChild<QToolBar*>("lessonCoverToolbar")};
+        const QList<QWidget*> roots = {mToolbarArea, mPages};
         auto overlay=[&roots](QWidget *widget)->QWidget*{
             if(!widget)return nullptr;
             for(auto root:roots)if(root&&root->isVisible()&&(widget==root||root->isAncestorOf(widget)))return root;
@@ -477,7 +647,7 @@ bool UBPaperInk::routeTabletEvent(QWidget *receiver,QTabletEvent *event)
         }
         if(root){
             root->setAttribute(Qt::WA_NoMousePropagation);
-            mTabletTarget=target;mTabletUiGesture=true;mCloseTimer->stop();mHoverTimer->stop();
+            mTabletTarget=target;mTabletUiGesture=true;mHoverTimer->stop();
         }else{mTabletUiGesture=false;mTabletTarget=nullptr;mLastTabletTap=nullptr;mTabletTapTimer.invalidate();}
     }
     // A stroke that started on the page stays a stroke when crossing controls.
@@ -531,17 +701,16 @@ bool UBPaperInk::eventFilter(QObject *object,QEvent *event)
         mTabletUiGesture=false;mTabletTarget=nullptr;mLastTabletTap=nullptr;mTabletTapTimer.invalidate();
     }
     auto tool=qobject_cast<QToolButton*>(object);
-    if(tool&&tool->property("paperTray").toBool()){
+    if(tool&&tool->property("paperOptions").toBool()){
         if(event->type()==QEvent::Enter){
-            mCloseTimer->stop();
             if(UBSettings::settings()->value("Teaching/PenTrayHover",false).toBool()){mHoverAnchor=tool;mHoverTimer->start();}
             else {mHoverTimer->stop();mHoverAnchor=nullptr;}
         }
-        else if(event->type()==QEvent::Leave){mHoverTimer->stop();mCloseTimer->start();}
+        else if(event->type()==QEvent::Leave){mHoverTimer->stop();}
         else if(event->type()==QEvent::MouseButtonDblClick&&tool->property("paperSource").toString()=="actionLine"){
             auto e=static_cast<QMouseEvent*>(event);if(e->button()==Qt::LeftButton){
                 mWindow->findChild<QAction*>(UBSettings::settings()->value("Teaching/DashedLines",false).toBool()?"actionLine":"actionTeachingDash")->trigger();
-                tool->setDown(false);tool->setProperty("paperIgnoreRelease",true);openTray(tool);return true;
+                tool->setDown(false);tool->setProperty("paperIgnoreRelease",true);openOptions(tool->property("paperSource").toString());return true;
             }
         }else if(event->type()==QEvent::MouseButtonRelease&&tool->property("paperIgnoreRelease").toBool()){
             tool->setProperty("paperIgnoreRelease",false);tool->setDown(false);return true;
@@ -558,24 +727,25 @@ bool UBPaperInk::eventFilter(QObject *object,QEvent *event)
             tool->setProperty("paperIgnoreRelease",false);tool->setDown(false);return true;
         }
     }
-    if(widget&&(widget==mPenPanel||mPenPanel->isAncestorOf(widget))){
-        if(event->type()==QEvent::Enter)mCloseTimer->stop();
-        else if(event->type()==QEvent::Leave)mCloseTimer->start();
-    }
     if(event->type()==QEvent::KeyPress&&static_cast<QKeyEvent*>(event)->key()==Qt::Key_Escape){
-        closeTray();if(auto scene=UBApplication::boardController->activeScene())scene->cancelCircleErase();
+        closeOptions();if(auto scene=UBApplication::boardController->activeScene())scene->cancelCircleErase();
     }
-    if((event->type()==QEvent::MouseButtonPress||event->type()==QEvent::TabletPress||event->type()==QEvent::TouchBegin)&&widget){
-        const bool inside=widget==mPenPanel||mPenPanel->isAncestorOf(widget)||(tool&&tool->property("paperTray").toBool());
-        if(!inside){closeTray();}
-        // Never consume this event: it is also the beginning of the drawing stroke.
-    }
+    // Keep the canvas geometry stable while a stroke is in progress.
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TabletPress || event->type() == QEvent::TouchBegin)
+        mHoverTimer->stop();
     if(event->type()==QEvent::Show&&(qobject_cast<UBStylusPalette*>(object)||object==UBApplication::boardController->paletteManager()->leftPalette()||(!mLibraryOpen&&object==UBApplication::boardController->paletteManager()->rightPalette()))&&mWindow->boardToolBar->isVisible()){
         QPointer<QWidget> palette=qobject_cast<QWidget*>(object);QTimer::singleShot(0,this,[palette]{if(palette)palette->hide();});
     }
-    if(object==view&&(event->type()==QEvent::Resize||event->type()==QEvent::Show))scheduleLayout();
-    if(qobject_cast<UBZoomPalette*>(object)
-       &&(event->type()==QEvent::Show||event->type()==QEvent::Hide||event->type()==QEvent::Resize))scheduleLayout();
-    if(auto bar=qobject_cast<QToolBar*>(object);bar&&(bar->objectName()=="lessonShapeToolbar"||bar->objectName()=="lessonCoverToolbar")&&(event->type()==QEvent::Show||event->type()==QEvent::Hide||event->type()==QEvent::Resize))scheduleLayout();
+    // Opening a toolbar row resizes the viewport. Keep the live zoom and pan
+    // for the resize handler, which restores the page's saved view position.
+    if (view && object == view->viewport() && event->type() == QEvent::Resize
+        && static_cast<QResizeEvent*>(event)->oldSize().isValid() && mDrawingTools->isVisible())
+        UBApplication::boardController->persistViewPositionOnCurrentScene();
+    if ((object == view || object == mDrawingTools)
+        && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
+        scheduleLayout();
+    if (event->type() == QEvent::Show && (object->objectName() == "lessonShapeToolbar"
+                                        || object->objectName() == "lessonCoverToolbar"))
+        closeOptions();
     return false;
 }

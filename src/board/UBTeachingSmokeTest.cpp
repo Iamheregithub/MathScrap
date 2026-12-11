@@ -269,9 +269,10 @@ bool checkExploratoryInteractions(QString *error)
             const QString context = QString("Pages=%1, zoom=%2, page=%3").arg(pages).arg(zoom).arg(page);
             if (auto palette=board->controlContainer()->findChild<UBZoomPalette*>();
                 palette && palette->isVisible()) {
-                auto dock=view->findChild<QWidget*>("paperDock");
-                if (!dock || dock->geometry().intersects(QRect(palette->mapTo(view,QPoint()),palette->size())))
-                    return fail("Zoom control covers the lesson tool tray: " + context);
+                auto tools = window->findChild<QWidget*>("paperDrawingTools");
+                if (!tools || QRect(tools->mapToGlobal(QPoint()), tools->size())
+                                  .intersects(QRect(palette->mapToGlobal(QPoint()), palette->size())))
+                    return fail("Zoom control overlaps the drawing toolbar: " + context);
             }
             window->actionSelector->trigger();
             auto item = scene->addSvg(QUrl(), view->mapToScene(QPoint(230, 170)), square);
@@ -434,8 +435,6 @@ bool checkExploratoryInteractions(QString *error)
                         }
                     if (!formula) return fail(QString("%1 formula was not inserted").arg(kind));
                     QRectF safe = view->viewport()->rect().adjusted(10,10,-10,-10);
-                    if (auto dock = view->findChild<QWidget*>("paperDock"); dock && dock->isVisible())
-                        safe.setBottom(dock->mapTo(view->viewport(), QPoint()).y() - 10);
                     const QRectF bounds = view->viewportTransform().mapRect(formula->sceneBoundingRect());
                     if (!safe.contains(bounds))
                         return fail(QString("%1 formula extends outside the visible lesson").arg(kind));
@@ -527,8 +526,8 @@ bool checkPaperInk(QString *error)
 {
     auto fail=[error](const QString &s){*error=s;return false;};
     auto window=UBApplication::mainWindow;auto board=UBApplication::boardController;
-    auto paper=window->findChild<UBPaperInk*>();auto dock=window->findChild<QFrame*>("paperDock");
-    auto header=window->findChild<QToolBar*>("paperTopBar");auto pages=window->findChild<QListWidget*>("paperPageList");
+    auto paper=window->findChild<UBPaperInk*>();auto dock=window->findChild<QFrame*>("paperDrawingTools");
+    auto header=window->findChild<QFrame*>("paperTopBar");auto pages=window->findChild<QListWidget*>("paperPageList");
     if(!paper||!dock||!header||!pages||window->boardToolBar->height()>1)return fail("Paper and ink shell is missing or legacy ribbon remains");
     QSet<QString> toolNames;
     for(auto button:dock->findChildren<QToolButton*>(QString(),Qt::FindDirectChildrenOnly)){
@@ -539,6 +538,11 @@ bool checkPaperInk(QString *error)
     auto pen=dock->findChild<QToolButton*>("paper-actionPen");auto shape=dock->findChild<QToolButton*>("paper-actionTeachingShapes");auto cover=dock->findChild<QToolButton*>("paper-actionLessonCover");
     if(!pen||!shape||!cover||dock->findChild<QToolButton*>("paperMore"))return fail("Pen toolbar is missing tools or still contains More");
     auto settingsButton=header->findChild<QToolButton*>("paperMenu");
+    if (!settingsButton || dock->parentWidget() != header || !header->rect().contains(dock->geometry())
+        || qAbs(pen->mapToGlobal(pen->rect().center()).y()
+                - settingsButton->mapToGlobal(settingsButton->rect().center()).y()) > 2)
+        return fail("Drawing tools and lesson navigation are not on the same row");
+
     auto settingsMenu=settingsButton?settingsButton->menu():nullptr;
     auto pageMenu=settingsMenu?settingsMenu->findChild<QMenu*>("paperPageMenu"):nullptr;
     auto workspaceMenu=settingsMenu?settingsMenu->findChild<QMenu*>("paperWorkspaceMenu"):nullptr;
@@ -555,23 +559,34 @@ bool checkPaperInk(QString *error)
     const bool libraryShown=library->isChecked();library->trigger();paper->sync();
     if(library->isChecked()==libraryShown)return fail("Moved Library command does not toggle");
     library->trigger();paper->sync();
-    auto dockOpacity=qobject_cast<QGraphicsOpacityEffect*>(dock->graphicsEffect());
-    if(!dockOpacity||qAbs(dockOpacity->opacity()-.8)>.001)return fail("Pen toolbar opacity is not 80 percent");
     if(window->findChild<QAction*>("actionLessonSaveVersion")->text()!=QObject::tr("Create saved version…"))return fail("Saved version label is unclear");
-    window->actionSelector->trigger();pen->click();QApplication::processEvents();auto panel=window->findChild<QFrame*>("paperPenPanel");
-    if(!panel||panel->isHidden()||!dock->isVisible()||header->height()>62||header->width()<window->width()-12)return fail("Paper pen controls or compact header are not visible");
+    auto view = board->controlView();
+    board->zoom(1.25, QPointF(90, 60));
+    board->handScroll(-42, 33);
+    const qreal zoomBeforeOptions = board->currentZoom();
+    const QPointF centreBeforeOptions = view->transform().inverted().map(QPointF());
+    window->actionSelector->trigger();pen->click();QApplication::processEvents();auto panel=window->findChild<QFrame*>("paperToolOptions");
+    if (!qFuzzyCompare(board->currentZoom(), zoomBeforeOptions)
+        || QLineF(centreBeforeOptions, view->transform().inverted().map(QPointF())).length() > 1)
+        return fail("Opening pen options changed the lesson zoom or pan");
+    board->zoomRestore();
+    if(!panel||panel->isHidden()||!dock->isVisible()||header->height()>66||header->width()<window->width()-12)return fail("Paper pen controls or compact header are not visible");
     auto docs=window->findChild<QToolButton*>("paperDocuments");
     if(!docs||!docs->isVisible()||docs->text()!=QObject::tr("Documents"))return fail("Documents is not visible in the header");
-    auto panelOpacity=qobject_cast<QGraphicsOpacityEffect*>(panel->graphicsEffect());
-    if(!panelOpacity||qAbs(panelOpacity->opacity()-.8)>.001)return fail("Pen options opacity is not 80 percent");
-    if(dock->findChild<QToolButton*>("paper-actionTeachingDash"))return fail("Dashed Line still has a separate dock button");
-    const int penCentre=pen->mapTo(board->controlView(),QPoint(pen->width()/2,0)).x();
-    const int rail=window->findChild<QFrame*>("paperPages")->width();
-    const int expected=qBound(rail+12,penCentre-panel->width()/2,qMax(rail+12,board->controlView()->width()-panel->width()-12));
-    if(qAbs(panel->x()-expected)>2)return fail("Pen tray is not anchored to Pen");
+    auto aboveCanvas = [board, window](QWidget *widget) {
+        return window->menuWidget()->isAncestorOf(widget)
+            && widget->mapToGlobal(QPoint(0, widget->height())).y()
+                <= board->controlView()->mapToGlobal(QPoint()).y();
+    };
+    if (!aboveCanvas(dock) || !aboveCanvas(panel)
+        || board->controlView()->findChild<QWidget*>("paperDock")
+        || board->controlView()->findChild<QWidget*>("paperPenPanel"))
+        return fail("Drawing tools or pen options cover the lesson canvas");
+    if (dock->findChild<QToolButton*>("paper-actionTeachingDash"))
+        return fail("Dashed Line still has a separate toolbar button");
     pen->click();paper->sync();QApplication::processEvents();
-    if(!panel->isHidden()||UBDrawingController::drawingController()->stylusTool()!=UBStylusTool::Pen)return fail("Closing a tray changed the pen or layout reopened it");
-    pen->click();QApplication::processEvents();if(panel->isHidden())return fail("Active Pen cannot reopen its tray");
+    if(!panel->isHidden()||UBDrawingController::drawingController()->stylusTool()!=UBStylusTool::Pen)return fail("Closing the options changed the pen or layout reopened them");
+    pen->click();QApplication::processEvents();if(panel->isHidden())return fail("Active Pen cannot reopen its options");
     auto lineButton=dock->findChild<QToolButton*>("paper-actionLine");
     if(!lineButton)return fail("Combined line tool unavailable");
     window->actionLine->trigger();lineButton->click();
@@ -588,10 +603,12 @@ bool checkPaperInk(QString *error)
     if(dc->currentToolColorIndex()!=8)return fail("Paper swatch did not select the native pen colour");dc->setColorIndex(old);
     panel->findChild<QToolButton*>("paperWidth2")->click();if(dc->currentToolWidthIndex()!=2)return fail("Paper stroke width did not update");
     shape->click();QApplication::processEvents();paper->sync();QApplication::processEvents();auto shapeBar=window->findChild<QToolBar*>("lessonShapeToolbar");
-    if(shapeBar->parentWidget()!=board->controlView()||!shapeBar->isVisible()||!panel->isHidden()||shapeBar->geometry().intersects(dock->geometry()))return fail("Shape controls are not positioned above the paper dock");
+    if (!shapeBar || !shapeBar->isVisible() || !panel->isHidden() || !aboveCanvas(shapeBar))
+        return fail("Shape controls are not docked above the canvas");
     window->findChild<QAction*>("actionTeachingShapes")->trigger();cover->click();QApplication::processEvents();paper->sync();QApplication::processEvents();
     auto coverBar=window->findChild<QToolBar*>("lessonCoverToolbar");
-    if(coverBar->parentWidget()!=board->controlView()||!coverBar->isVisible()||coverBar->geometry().intersects(dock->geometry()))return fail("Cover controls are not positioned above the paper dock");
+    if (!coverBar || !coverBar->isVisible() || !aboveCanvas(coverBar))
+        return fail("Cover controls are not docked above the canvas");
     cover->click();pen->click();QApplication::processEvents();
     if(!board->selectedDocument()||pages->count()!=board->selectedDocument()->pageCount())return fail("Paper page list does not match the lesson");
     const int beforePages=board->selectedDocument()->pageCount();
@@ -670,14 +687,27 @@ bool checkPaperInk(QString *error)
     bool contextOpened=false;
     QTimer::singleShot(0,window,[&]{if(auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget())){contextOpened=dialog->objectName()=="customizeWorkspace";dialog->reject();}});
     dock->customContextMenuRequested(QPoint(5,5));if(!contextOpened)return fail("Right-click pen toolbar customization is unavailable");
-    // A densely customized tray must remain usable when it exceeds the view.
+    // Simulate a narrow drawing row without changing the window mode.
     const QStringList optional={"actionHand","actionPlay","actionCapture","actionVirtualKeyboard","actionSnap","actionZoomIn"};
     QMap<QString,QVariant> visibility;
     auto crowdedOrder=UBPaperInk::defaultTools();
     for(const auto &id:optional){visibility[id]=settings->value("Teaching/Bottom/"+id);settings->setValue("Teaching/Bottom/"+id,true);if(!crowdedOrder.contains(id))crowdedOrder<<id;}
-    settings->setValue("Teaching/BottomOrder",crowdedOrder);paper->rebuild();paper->sync();QApplication::processEvents();
-    auto overflow=settingsMenu->findChild<QMenu*>("paperToolbarOverflow");bool overflowWorks=overflow&&overflow->menuAction()->isVisible()&&!overflow->actions().isEmpty();
-    for(auto tool:dock->findChildren<QToolButton*>(QString(),Qt::FindDirectChildrenOnly))if(tool->defaultAction())overflowWorks=overflowWorks&&(overflow->actions().contains(tool->defaultAction())==tool->isHidden());
+    settings->setValue("Teaching/BottomOrder", crowdedOrder);
+    const int originalMaximum = dock->maximumWidth();
+    dock->setMaximumWidth(320);
+    paper->rebuild();
+    QApplication::processEvents();
+    auto overflow = settingsMenu->findChild<QMenu*>("paperToolbarOverflow");
+    bool overflowWorks = overflow && overflow->menuAction()->isVisible() && !overflow->actions().isEmpty();
+    for (auto tool : dock->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly)) {
+        auto action = tool->menu() ? window->findChild<QAction*>(tool->property("paperSource").toString())
+                                   : tool->defaultAction();
+        if (action && overflow)
+            overflowWorks = overflowWorks && (overflow->actions().contains(action) == tool->isHidden());
+    }
+    auto functions = window->findChild<QAction*>("actionTeachingFunctions");
+    overflowWorks = overflowWorks && functions && functions->menu() && overflow->actions().contains(functions);
+    dock->setMaximumWidth(originalMaximum);
     for(const auto &id:optional)settings->setValue("Teaching/Bottom/"+id,visibility[id]);
     settings->setValue("Teaching/BottomOrder",savedOrder);paper->rebuild();paper->sync();QApplication::processEvents();
     if(!overflowWorks)return fail("Crowded pen toolbar lost tools instead of exposing them in Settings overflow");
@@ -698,8 +728,8 @@ bool checkPenTrayTablet(QString *error)
     auto doc=UBPersistenceManager::persistenceManager()->createNewDocument(UBPersistenceManager::myDocumentsName,"Stylus toolbar regression",true);
     board->setActiveDocumentScene(doc,0);auto scene=board->activeScene();
     auto view=board->controlView();auto viewport=view->viewport();
-    auto paper=window->findChild<UBPaperInk*>();auto dock=window->findChild<QFrame*>("paperDock");
-    auto panel=window->findChild<QFrame*>("paperPenPanel");auto pen=dock->findChild<QToolButton*>("paper-actionPen");
+    auto paper=window->findChild<UBPaperInk*>();auto dock=window->findChild<QFrame*>("paperDrawingTools");
+    auto panel=window->findChild<QFrame*>("paperToolOptions");auto pen=dock->findChild<QToolButton*>("paper-actionPen");
     window->actionSelector->trigger();pen->click();paper->sync();QApplication::processEvents();
     auto tablet=[&](QObject *receiver,QEvent::Type type,const QPoint &global,Qt::MouseButton button,Qt::MouseButtons buttons){
         auto widget=qobject_cast<QWidget*>(receiver);
@@ -720,9 +750,9 @@ bool checkPenTrayTablet(QString *error)
     tablet(viewport,QEvent::TabletPress,colourPress,Qt::LeftButton,Qt::LeftButton);tablet(viewport,QEvent::TabletMove,outside,Qt::NoButton,Qt::LeftButton);tablet(viewport,QEvent::TabletRelease,outside,Qt::LeftButton,Qt::NoButton);
     if(dc->currentToolColorIndex()!=3||UBApplication::undoStack->index()!=undo)return fail("Dragging the stylus off a colour applied it or leaked ink");
     tap(dock->findChild<QToolButton*>("paper-actionMarker"),true);
-    if(dc->stylusTool()!=UBStylusTool::Marker)return fail("Stylus cannot select Highlighter from the pen tray");
+    if(dc->stylusTool()!=UBStylusTool::Marker)return fail("Stylus cannot select Highlighter from the drawing toolbar");
     tap(dock->findChild<QToolButton*>("paper-actionEraser"),false);
-    if(dc->stylusTool()!=UBStylusTool::Eraser)return fail("Stylus cannot select Eraser from the pen tray");
+    if(dc->stylusTool()!=UBStylusTool::Eraser)return fail("Stylus cannot select Eraser from the drawing toolbar");
     tap(pen,true);
     if(dc->stylusTool()!=UBStylusTool::Pen||UBApplication::undoStack->index()!=undo||scene->items().size()!=items)return fail("Stylus tool selection created lesson ink");
     auto line=dock->findChild<QToolButton*>("paper-actionLine");const bool dashed=settings->value("Teaching/DashedLines",false).toBool();
@@ -731,8 +761,12 @@ bool checkPenTrayTablet(QString *error)
     dc->setLineTool(dashed);tap(pen,true);
     const QPoint margin=dock->mapToGlobal(QPoint(3,3));tablet(viewport,QEvent::TabletPress,margin,Qt::LeftButton,Qt::LeftButton);tablet(viewport,QEvent::TabletRelease,margin,Qt::LeftButton,Qt::NoButton);
     if(UBApplication::undoStack->index()!=undo||scene->items().size()!=items)return fail("Stylus tapping the toolbar background creates ink");
+    const QRect canvasBeforeStroke(viewport->mapToGlobal(QPoint()), viewport->size());
     const QPoint start=viewport->mapToGlobal(QPoint(viewport->width()/2,viewport->height()/3)),end=start+QPoint(90,30);
     tablet(viewport,QEvent::TabletPress,start,Qt::LeftButton,Qt::LeftButton);tablet(viewport,QEvent::TabletMove,end,Qt::NoButton,Qt::LeftButton);tablet(viewport,QEvent::TabletRelease,end,Qt::LeftButton,Qt::NoButton);
+    QApplication::processEvents();
+    if (canvasBeforeStroke != QRect(viewport->mapToGlobal(QPoint()), viewport->size()))
+        return fail("Drawing with pen options open shifted the canvas");
     if(UBApplication::undoStack->index()<=undo)return fail("Routing tablet controls stopped pressure-sensitive canvas drawing");
     UBApplication::undoStack->undo();dc->setColorIndex(0);
     // Propagated tablet packets may have parent-relative local coordinates.
@@ -789,7 +823,7 @@ bool checkShapeThenFunctions(QString *error)
             if(!native)return;
             QElapsedTimer deadline;deadline.start();while(probe.releases<=before&&deadline.elapsed()<1500)settle(20);
             if(required&&probe.releases<=before)injectionError="Native pen release was not delivered";
-            // Let zero-delay UI actions and floating-tray layout finish too.
+            // Let zero-delay UI actions and toolbar layout finish too.
             settle(30);
         };
         auto tap=[&](QPoint global){
@@ -1156,10 +1190,9 @@ bool checkShapeToolbar(QString *error)
     QApplication::processEvents();
     if(auto paper=window->findChild<UBPaperInk*>()){paper->sync();QEventLoop settle;QTimer::singleShot(60,&settle,&QEventLoop::quit);settle.exec();}
     window->grab().save(QFileInfo(qEnvironmentVariable("TEACHING_SMOKE_REPORT")).dir().filePath("shape-toolbar-window.png"));
-    if(auto dock=window->findChild<QFrame*>("paperDock")){
-        if(bar->parentWidget()!=board->controlView()||bar->geometry().intersects(dock->geometry())||bar->height()>300)return fail(QString("Shape panel layout: parent=%1 height=%2 panel=%3,%4,%5,%6 dock=%7,%8,%9,%10")
-            .arg(bar->parentWidget()==board->controlView()).arg(bar->height()).arg(bar->x()).arg(bar->y()).arg(bar->width()).arg(bar->height()).arg(dock->x()).arg(dock->y()).arg(dock->width()).arg(dock->height()));
-    }else if(bar->height()>300)return fail("Shape controls are oversized");
+    if (!window->menuWidget()->isAncestorOf(bar) || bar->height() > 300
+        || bar->mapToGlobal(QPoint(0, bar->height())).y() > board->controlView()->mapToGlobal(QPoint()).y())
+        return fail("Shape panel overlaps the lesson canvas or is oversized");
     window->grab().save(QFileInfo(qEnvironmentVariable("TEACHING_SMOKE_REPORT")).dir().filePath("shape-toolbar-window.png"));
     window->actionPen->trigger();if(bar->isVisible())return fail("Pen did not dismiss shape controls");
     action->trigger();if(UBDrawingController::drawingController()->stylusTool()!=UBStylusTool::Selector)return fail("Shapes did not activate selection for an existing shape");auto shapeChoice=bar->findChild<QAction*>("lessonShape0");shapeChoice->trigger();

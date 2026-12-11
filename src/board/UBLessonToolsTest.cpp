@@ -112,7 +112,7 @@ bool selectionColourWorkflow(QString *error)
     dc->setStylusTool(UBStylusTool::Selector);scene->clearSelection();
     for(auto item:scene->items())if(item->type()==UBGraphicsStrokesGroup::Type)item->setSelected(true);
     shape->setSelected(true);picture->setSelected(true);const auto selected=scene->selectedItems();
-    // Use the same swatch handler as the bottom toolbar, including its tool routing.
+    // Use the same swatch handler as the drawing toolbar, including its tool routing.
     auto select=window->findChild<QToolButton*>("paper-actionSelector");auto swatch=window->findChild<QToolButton*>("paperColour8");
     if(!select||!swatch)return fail("Select colour tray is missing");
     select->click();QApplication::processEvents();
@@ -260,7 +260,7 @@ bool coverWorkflow(UBLessonTools *tools,QString *error)
     shadeGrip=controlPoint(shade,"grip");drag(shadeGrip,shadeGrip+QPointF(0,10000));
     shade->refreshCoverControls();auto close=shade->coverControlRect("close");
     if(close.width()<44||close.height()<44||!QRectF(viewport->rect()).contains(close))return fail("Pulled-down shade close button became inaccessible");
-    if(auto dock=window->findChild<QWidget*>("paperDock");dock&&dock->isVisible()){
+    if(auto dock=window->findChild<QWidget*>("paperDrawingTools");dock&&dock->isVisible()){
         const QRectF dockRect(QPointF(viewport->mapFromGlobal(dock->mapToGlobal(QPoint(0,0)))),QSizeF(dock->size()));
         if(close.intersects(dockRect)||shade->coverControlRect("grip").intersects(dockRect))return fail("Shade controls are hidden behind the pen toolbar");
     }
