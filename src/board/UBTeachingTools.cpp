@@ -648,17 +648,22 @@ void UBTeachingTools::applyShapeStyle()
 
 void UBTeachingTools::layoutShapeToolbar()
 {
-    const auto choices = mShapeLayout->itemAt(0)->sizeHint();
-    const auto settings = mShapeLayout->itemAt(1)->sizeHint();
+    const bool touch = UBSettings::settings()->value("Teaching/TouchFriendly", false).toBool();
+    const int controlHeight = touch ? 48 : 34;
+    auto panel = mShapeLayout->parentWidget();
+    for (auto button : panel->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly))
+        button->setFixedHeight(controlHeight);
+    mPolygonSides->setFixedHeight(controlHeight);
+
+    const int choicesWidth = mShapeLayout->itemAt(0)->sizeHint().width();
+    const int settingsWidth = mShapeLayout->itemAt(1)->sizeHint().width();
     const auto margins = mShapeBar->layout()->contentsMargins();
-    const bool oneRow = choices.width() + settings.width() + mShapeLayout->spacing()
+    const bool oneRow = choicesWidth + settingsWidth + mShapeLayout->spacing()
         + margins.left() + margins.right() <= mWindow->width();
     mShapeLayout->setDirection(oneRow ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
 
-    // The QWidgetAction can retain its previous height when the groups change direction.
-    const int height = oneRow ? qMax(choices.height(), settings.height())
-                              : choices.height() + settings.height() + mShapeLayout->spacing();
-    mShapeLayout->parentWidget()->setFixedHeight(height);
+    const int height = oneRow ? controlHeight : 2 * controlHeight + mShapeLayout->spacing();
+    panel->setFixedHeight(height);
     mShapeBar->setFixedHeight(height + margins.top() + margins.bottom());
 }
 

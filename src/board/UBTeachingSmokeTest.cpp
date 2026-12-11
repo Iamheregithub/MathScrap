@@ -1263,7 +1263,9 @@ bool checkShapeToolbar(QString *error)
         if (!widthButton || qAbs(widthButton->mapToGlobal(widthButton->rect().center()).y()
                                  - border->mapToGlobal(border->rect().center()).y()) > 2
             || bar->height() > 60)
-            return fail(QString("Shape controls did not fit in one row: height %1").arg(bar->height()));
+            return fail(QString("Shape controls did not fit in one row: toolbar %1, controls %2, window %3")
+                        .arg(bar->height()).arg(bar->findChild<QWidget*>("compactShapePanel")->height())
+                        .arg(window->width()));
     }
     const int shapeBottom = bar->mapToGlobal(bar->rect().bottomLeft()).y();
     const int canvasTop = viewport->mapToGlobal(QPoint()).y();
