@@ -277,6 +277,8 @@ bool UBTeachingTools::eventFilter(QObject *watched, QEvent *event)
     if ((watched == mWindow && event->type() == QEvent::Resize)
         || (watched == mShapeBar && event->type() == QEvent::Show))
         layoutShapeToolbar();
+    if (watched == mShapeBar && event->type() == QEvent::StyleChange)
+        QTimer::singleShot(0, this, &UBTeachingTools::layoutShapeToolbar);
     auto view = mShapeDrawing ? board->controlView() : nullptr;
     if (mShapeDrawing && event->type() == QEvent::KeyPress
         && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
@@ -646,11 +648,18 @@ void UBTeachingTools::applyShapeStyle()
 
 void UBTeachingTools::layoutShapeToolbar()
 {
-    const int rowWidth = mShapeLayout->itemAt(0)->sizeHint().width()
-        + mShapeLayout->itemAt(1)->sizeHint().width() + mShapeLayout->spacing();
-    // Allow for the toolbar's horizontal padding and frame.
-    mShapeLayout->setDirection(rowWidth + 20 <= mWindow->width()
-                              ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    const auto choices = mShapeLayout->itemAt(0)->sizeHint();
+    const auto settings = mShapeLayout->itemAt(1)->sizeHint();
+    const auto margins = mShapeBar->layout()->contentsMargins();
+    const bool oneRow = choices.width() + settings.width() + mShapeLayout->spacing()
+        + margins.left() + margins.right() <= mWindow->width();
+    mShapeLayout->setDirection(oneRow ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+
+    // The QWidgetAction can retain its previous height when the groups change direction.
+    const int height = oneRow ? qMax(choices.height(), settings.height())
+                              : choices.height() + settings.height() + mShapeLayout->spacing();
+    mShapeLayout->parentWidget()->setFixedHeight(height);
+    mShapeBar->setFixedHeight(height + margins.top() + margins.bottom());
 }
 
 void UBTeachingTools::createShapeToolbar()
