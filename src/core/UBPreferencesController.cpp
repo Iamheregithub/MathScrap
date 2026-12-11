@@ -265,14 +265,7 @@ void UBPreferencesController::wire()
     connect(mPreferencesUI->darkBackgroundOpacitySlider, SIGNAL(valueChanged(int)), this, SLOT(darkBackgroundCrossOpacityValueChanged(int)));
 
     // pen
-    QList<QColor> penLightBackgroundColors = settings->boardPenLightBackgroundColors->colors();
-    QList<QColor> penDarkBackgroundColors = settings->boardPenDarkBackgroundColors->colors();
-    QList<QColor> penLightBackgroundSelectedColors = settings->boardPenLightBackgroundSelectedColors->colors();
-    QList<QColor> penDarkBackgroundSelectedColors = settings->boardPenDarkBackgroundSelectedColors->colors();
-
-    mPenProperties = new UBBrushPropertiesFrame(mPreferencesUI->penFrame,
-                                                penLightBackgroundColors, penDarkBackgroundColors, penLightBackgroundSelectedColors,
-                                                penDarkBackgroundSelectedColors, this);
+    mPenProperties = new UBBrushPropertiesFrame(mPreferencesUI->penFrame, this);
 
     mPenProperties->opacityFrame->hide();
 
@@ -284,14 +277,7 @@ void UBPreferencesController::wire()
     connect(mPenProperties->circleSpinBox, SIGNAL(valueChanged(int)), this, SLOT(penPreviewFromSizeChanged(int)));
 
     // marker
-    QList<QColor> markerLightBackgroundColors = settings->boardMarkerLightBackgroundColors->colors();
-    QList<QColor> markerDarkBackgroundColors = settings->boardMarkerDarkBackgroundColors->colors();
-    QList<QColor> markerLightBackgroundSelectedColors = settings->boardMarkerLightBackgroundSelectedColors->colors();
-    QList<QColor> markerDarkBackgroundSelectedColors = settings->boardMarkerDarkBackgroundSelectedColors->colors();
-
-    mMarkerProperties = new UBBrushPropertiesFrame(mPreferencesUI->markerFrame, markerLightBackgroundColors,
-                                                   markerDarkBackgroundColors, markerLightBackgroundSelectedColors,
-                                                   markerDarkBackgroundSelectedColors, this);
+    mMarkerProperties = new UBBrushPropertiesFrame(mPreferencesUI->markerFrame, this);
 
     mMarkerProperties->pressureSensitiveCheckBox->setText(tr("Marker is pressure sensitive"));
 
@@ -365,6 +351,7 @@ void UBPreferencesController::init()
     mMarkerProperties->pressureSensitiveCheckBox->setChecked(settings->boardMarkerPressureSensitive->get().toBool());
 
     mMarkerProperties->opacitySlider->setValue(settings->boardMarkerAlpha->get().toDouble() * 100);
+    refreshBrushPalettes();
 
 }
 
@@ -428,16 +415,8 @@ void UBPreferencesController::defaultSettings()
         mPenProperties->circleSpinBox->setValue(settings->penPreviewFromSize->reset().toInt());
 
         settings->boardPenLightBackgroundSelectedColors->reset();
-        QList<QColor> lightBackgroundSelectedColors = settings->boardPenLightBackgroundSelectedColors->colors();
-
         settings->boardPenDarkBackgroundSelectedColors->reset();
-        QList<QColor> darkBackgroundSelectedColors = settings->boardPenDarkBackgroundSelectedColors->colors();
-
-        for (int i = 0 ; i < settings->colorPaletteSize ; i++)
-        {
-            mPenProperties->lightBackgroundColorPickers[i]->setSelectedColorIndex(lightBackgroundSelectedColors.indexOf(settings->penColors(false).at(i)));
-            mPenProperties->darkBackgroundColorPickers[i]->setSelectedColorIndex(darkBackgroundSelectedColors.indexOf(settings->penColors(true).at(i)));
-        }
+        refreshBrushPalettes();
     }
     else if (section == "writing" && brushPage == mPreferencesUI->markerTab)
     {
@@ -449,16 +428,8 @@ void UBPreferencesController::defaultSettings()
         mMarkerProperties->opacitySlider->setValue(settings->boardMarkerAlpha->reset().toDouble() * 100);
 
         settings->boardMarkerLightBackgroundSelectedColors->reset();
-        QList<QColor> lightBackgroundSelectedColors = settings->boardMarkerLightBackgroundSelectedColors->colors();
-
         settings->boardMarkerDarkBackgroundSelectedColors->reset();
-        QList<QColor> darkBackgroundSelectedColors = settings->boardMarkerDarkBackgroundSelectedColors->colors();
-
-        for (int i = 0 ; i < settings->colorPaletteSize ; i++)
-        {
-            mMarkerProperties->lightBackgroundColorPickers[i]->setSelectedColorIndex(lightBackgroundSelectedColors.indexOf(settings->markerColors(false).at(i)));
-            mMarkerProperties->darkBackgroundColorPickers[i]->setSelectedColorIndex(darkBackgroundSelectedColors.indexOf(settings->markerColors(true).at(i)));
-        }
+        refreshBrushPalettes();
     }
     else if(section == "page")
     {
@@ -701,9 +672,18 @@ void UBPreferencesController::systemOSKCheckBoxToggled(bool checked)
     mPreferencesUI->keyboardPaletteKeyButtonSize_Label->setVisible(!checked);
 }
 
-UBBrushPropertiesFrame::UBBrushPropertiesFrame(QFrame* owner, const QList<QColor>& lightBackgroundColors,
-                                               const QList<QColor>& darkBackgroundColors, const QList<QColor>& lightBackgroundSelectedColors,
-                                               const QList<QColor>& darkBackgroundSelectedColors, UBPreferencesController* controller)
+void UBPreferencesController::refreshBrushPalettes()
+{
+    auto settings = UBSettings::settings();
+    mPenProperties->setPaletteColours(settings->boardPenLightBackgroundColors->colors(),
+                                     settings->boardPenDarkBackgroundColors->colors(),
+                                     settings->penColors(false), settings->penColors(true));
+    mMarkerProperties->setPaletteColours(settings->boardMarkerLightBackgroundColors->colors(),
+                                        settings->boardMarkerDarkBackgroundColors->colors(),
+                                        settings->markerColors(false), settings->markerColors(true));
+}
+
+UBBrushPropertiesFrame::UBBrushPropertiesFrame(QFrame *owner, UBPreferencesController *controller)
 {
     setupUi(owner);
 
@@ -722,58 +702,41 @@ UBBrushPropertiesFrame::UBBrushPropertiesFrame(QFrame* owner, const QList<QColor
     darkBackgroundFrame->setPalette(darkBackgroundPalette);
     darkBackgroundLabel->setPalette(darkBackgroundPalette);
 
-    QList<QColor> firstLightBackgroundColor;
-    firstLightBackgroundColor.append(lightBackgroundColors[0]);
-
-    lightBackgroundColorPicker0->setColors(firstLightBackgroundColor);
-    lightBackgroundColorPicker0->setSelectedColorIndex(0);
     lightBackgroundColorPickers.append(lightBackgroundColorPicker0);
-
-    for (int i = 1 ; i < UBSettings::settings()->colorPaletteSize ; i++)
-    {
-        UBColorPicker *picker = new UBColorPicker(lightBackgroundFrame);
-        picker->setObjectName(QString("penLightBackgroundColor%1").arg(i));
-        picker->setMinimumSize(QSize(32, 32));
-        picker->setFrameShape(QFrame::StyledPanel);
-        picker->setFrameShadow(QFrame::Raised);
-
-        lightBackgroundLayout->addWidget(picker);
-
-        picker->setColors(lightBackgroundColors);
-
-        picker->setSelectedColorIndex(lightBackgroundColors.indexOf(lightBackgroundSelectedColors.at(i)));
-
-        lightBackgroundColorPickers.append(picker);
-
-        QObject::connect(picker, SIGNAL(colorSelected(const QColor&)), controller, SLOT(colorSelected(const QColor&)));
-
-    }
-
-    QList<QColor> firstDarkBackgroundColor;
-    firstDarkBackgroundColor.append(darkBackgroundColors[0]);
-
-    darkBackgroundColorPicker0->setColors(firstDarkBackgroundColor);
-    darkBackgroundColorPicker0->setSelectedColorIndex(0);
     darkBackgroundColorPickers.append(darkBackgroundColorPicker0);
-
-    for (int i = 1 ; i < UBSettings::settings()->colorPaletteSize ; i++)
-    {
-        UBColorPicker *picker = new UBColorPicker(darkBackgroundFrame);
-        picker->setObjectName(QString("penDarkBackgroundColor%1").arg(i));
-        picker->setMinimumSize(QSize(32, 32));
-        picker->setFrameShape(QFrame::StyledPanel);
-        picker->setFrameShadow(QFrame::Raised);
-
-        darkBackgroundLayout->addWidget(picker);
-
-        picker->setColors(darkBackgroundColors);
-        picker->setSelectedColorIndex(darkBackgroundColors.indexOf(darkBackgroundSelectedColors.at(i)));
-
-        darkBackgroundColorPickers.append(picker);
-
-        QObject::connect(picker, SIGNAL(colorSelected(const QColor&)), controller, SLOT(colorSelected(const QColor&)));
-
+    for (int i = 1; i < UBSettings::settings()->colorPaletteSize; ++i) {
+        auto makePicker = [controller](QFrame *frame, QLayout *layout, const QString &name) {
+            auto picker = new UBColorPicker(frame);
+            picker->setObjectName(name);
+            picker->setMinimumSize(QSize(32, 32));
+            picker->setFrameShape(QFrame::StyledPanel);
+            picker->setFrameShadow(QFrame::Raised);
+            layout->addWidget(picker);
+            QObject::connect(picker, SIGNAL(colorSelected(const QColor&)), controller, SLOT(colorSelected(const QColor&)));
+            return picker;
+        };
+        lightBackgroundColorPickers.append(makePicker(lightBackgroundFrame, lightBackgroundLayout,
+                                                      QString("penLightBackgroundColor%1").arg(i)));
+        darkBackgroundColorPickers.append(makePicker(darkBackgroundFrame, darkBackgroundLayout,
+                                                     QString("penDarkBackgroundColor%1").arg(i)));
     }
+}
+
+void UBBrushPropertiesFrame::setPaletteColours(const QList<QColor> &lightChoices, const QList<QColor> &darkChoices,
+                                              const QList<QColor> &lightSelected, const QList<QColor> &darkSelected)
+{
+    auto update = [](const QList<UBColorPicker*> &pickers, const QList<QColor> &choices, const QList<QColor> &selected) {
+        for (int i = 0; i < pickers.size(); ++i) {
+            QList<QColor> colours = i == 0 ? QList<QColor>{selected.at(i)} : choices;
+            if (!colours.contains(selected.at(i)))
+                colours.append(selected.at(i));
+            pickers[i]->setSelectedColorIndex(0);
+            pickers[i]->setColors(colours);
+            pickers[i]->setSelectedColorIndex(colours.indexOf(selected.at(i)));
+        }
+    };
+    update(lightBackgroundColorPickers, lightChoices, lightSelected);
+    update(darkBackgroundColorPickers, darkChoices, darkSelected);
 }
 
 UBScreenListLineEdit::UBScreenListLineEdit(QWidget *parent)

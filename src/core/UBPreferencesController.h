@@ -85,6 +85,7 @@ class UBPreferencesController : public QObject
 
         void wire();
         void init();
+        void refreshBrushPalettes();
 
         UBPreferencesDialog* mPreferencesWindow;
         Ui::preferencesDialog* mPreferencesUI;
@@ -137,7 +138,9 @@ class UBBrushPropertiesFrame : public Ui::brushProperties
 {
 
     public:
-        UBBrushPropertiesFrame(QFrame* owner, const QList<QColor>& lightBackgroundColors,const QList<QColor>& darkBackgroundColors, const QList<QColor>& lightBackgroundSelectedColors,const QList<QColor>& darkBackgroundSelectedColors, UBPreferencesController* controller);
+        UBBrushPropertiesFrame(QFrame *owner, UBPreferencesController *controller);
+        void setPaletteColours(const QList<QColor> &lightChoices, const QList<QColor> &darkChoices,
+                               const QList<QColor> &lightSelected, const QList<QColor> &darkSelected);
 
         virtual ~UBBrushPropertiesFrame(){}
 

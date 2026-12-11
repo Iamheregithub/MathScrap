@@ -16,7 +16,7 @@ class UBGraphicsSvgItem;
 class QToolBar;
 class QComboBox;
 class QSpinBox;
-class QLabel;
+class QBoxLayout;
 class QToolButton;
 class QGraphicsPathItem;
 class QGraphicsScene;
@@ -42,6 +42,7 @@ private:
     void armShape(int type);
     void finishShapeTool();
     void updateShapeControls();
+    void layoutShapeToolbar();
     QByteArray shapeSvg(const QRectF &rect) const;
     QToolBar *mShapeBar = nullptr;
     QAction *mShapes = nullptr;
@@ -49,7 +50,7 @@ private:
     QComboBox *mShapeWidth = nullptr;
     QSpinBox *mPolygonSides = nullptr;
     QWidget *mPolygonControls = nullptr;
-    QLabel *mShapeHint = nullptr;
+    QBoxLayout *mShapeLayout = nullptr;
     QToolButton *mBorderButton = nullptr;
     QToolButton *mFillButton = nullptr;
     QColor mShapeBorder = Qt::black;

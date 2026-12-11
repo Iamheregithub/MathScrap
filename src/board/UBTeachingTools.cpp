@@ -274,6 +274,9 @@ bool UBTeachingTools::eventFilter(QObject *watched, QEvent *event)
 {
     auto board = UBApplication::boardController;
     if (!board) return false;
+    if ((watched == mWindow && event->type() == QEvent::Resize)
+        || (watched == mShapeBar && event->type() == QEvent::Show))
+        layoutShapeToolbar();
     auto view = mShapeDrawing ? board->controlView() : nullptr;
     if (mShapeDrawing && event->type() == QEvent::KeyPress
         && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
@@ -558,8 +561,7 @@ void UBTeachingTools::updateShapeControls()
 {
     const int type=mShapeType;
     mPolygonControls->setVisible(type==UBShapeGeometry::RegularPolygon);
-    mShapeHint->setVisible(type==0||type==4||type==3||type==8);
-    mShapeHint->setText(type==3?tr("Ctrl + Shift: equilateral triangle"):type==8?tr("Ctrl + Shift: rhombus"):type==4?tr("Ctrl + Shift: circle"):tr("Ctrl + Shift: square"));
+    layoutShapeToolbar();
     const int choice=type==1?0:type==2?4:type==6||type==7?9:type;
     mShapeChoices[choice]->setChecked(true);
 }
@@ -642,6 +644,15 @@ void UBTeachingTools::applyShapeStyle()
 
 }
 
+void UBTeachingTools::layoutShapeToolbar()
+{
+    const int rowWidth = mShapeLayout->itemAt(0)->sizeHint().width()
+        + mShapeLayout->itemAt(1)->sizeHint().width() + mShapeLayout->spacing();
+    // Allow for the toolbar's horizontal padding and frame.
+    mShapeLayout->setDirection(rowWidth + 20 <= mWindow->width()
+                              ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+}
+
 void UBTeachingTools::createShapeToolbar()
 {
     auto settings=UBSettings::settings();
@@ -654,21 +665,40 @@ void UBTeachingTools::createShapeToolbar()
     mShapeBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
     mShapeBar->setStyleSheet("QToolBar {spacing:4px;padding:4px;} QToolButton {height:32px;min-width:30px;padding:2px;} QComboBox {min-height:28px;}");
     mWindow->addToolBarBreak(Qt::TopToolBarArea);mWindow->addToolBar(Qt::TopToolBarArea,mShapeBar);
-    auto panel=new QWidget(mShapeBar);panel->setObjectName("compactShapePanel");auto rows=new QVBoxLayout(panel);rows->setContentsMargins(5,5,5,5);rows->setSpacing(5);
-    auto shapes=new QGridLayout;shapes->setSpacing(4);rows->addLayout(shapes);
-    auto appearance=new QHBoxLayout;appearance->setSpacing(5);rows->addLayout(appearance);
-    auto finish=new QHBoxLayout;rows->addLayout(finish);
+    auto panel = new QWidget(mShapeBar);
+    panel->setObjectName("compactShapePanel");
+    mShapeLayout = new QBoxLayout(QBoxLayout::LeftToRight, panel);
+    mShapeLayout->setContentsMargins(0, 0, 0, 0);
+    mShapeLayout->setSpacing(8);
+    auto shapes = new QHBoxLayout;
+    shapes->setSpacing(2);
+    mShapeLayout->addLayout(shapes);
+    auto appearance = new QHBoxLayout;
+    appearance->setSpacing(3);
+    mShapeLayout->addLayout(appearance);
+    mShapeLayout->addStretch();
     mPolygonSides=new QSpinBox(panel);mPolygonSides->setObjectName("lessonPolygonSides");mPolygonSides->setRange(3,20);mPolygonSides->setValue(qBound(3,settings->value("Teaching/PolygonSides",5).toInt(),20));
     mShapeBar->addWidget(panel);
     auto group=new QActionGroup(this);group->setExclusive(true);
     const QStringList names={tr("Rectangle"),tr("Square"),tr("Circle"),tr("Triangle"),tr("Ellipse"),tr("Right triangle"),tr("Diamond"),tr("Pentagon"),tr("Parallelogram"),tr("Regular polygon"),tr("Cylinder"),tr("Rectangular prism"),tr("Square-based pyramid"),tr("Cone"),tr("Sphere"),tr("Triangular prism")};
     const QList<int> order={0,4,3,5,8,9,10,11,12,13,14,15};
+    const QMap<int, QString> shortcuts = {
+        {0, tr("Ctrl + Shift: square")}, {3, tr("Ctrl + Shift: equilateral triangle")},
+        {4, tr("Ctrl + Shift: circle")}, {8, tr("Ctrl + Shift: rhombus")}
+    };
     for(int i=0;i<names.size();++i) {
         QPixmap pix(36,30);pix.fill(Qt::transparent);QPainter painter(&pix);painter.setRenderHint(QPainter::Antialiasing);painter.setPen(QPen(QColor("#273b3b"),1.4));painter.setBrush(Qt::NoBrush);
         auto paths=UBShapeGeometry::paths(i,(i==9||i==14)?QRectF(7,4,22,22):QRectF(4,4,28,22),mPolygonSides->value());painter.drawPath(paths.visible);painter.drawPath(paths.marker);auto pen=painter.pen();pen.setStyle(Qt::DashLine);painter.setPen(pen);painter.drawPath(paths.hidden);painter.end();
         auto action=new QAction(QIcon(pix),names[i],mShapeBar);
         int slot=order.indexOf(i);
-        if(slot>=0){auto choice=new QToolButton(panel);choice->setDefaultAction(action);choice->setToolTip(names[i]);choice->setAccessibleName(names[i]);choice->setFixedSize(48,38);choice->setIconSize(QSize(36,30));shapes->addWidget(choice,slot/6,slot%6);}
+        if (slot >= 0) {
+            auto choice = new QToolButton(panel);
+            choice->setDefaultAction(action);
+            choice->setToolTip(shortcuts.contains(i) ? names[i] + "\n" + shortcuts.value(i) : names[i]);
+            choice->setAccessibleName(names[i]);
+            choice->setIconSize(QSize(24, 22));
+            shapes->insertWidget(slot, choice);
+        }
         action->setObjectName(QString("lessonShape%1").arg(i));action->setCheckable(true);group->addAction(action);mShapeChoices<<action;
         connect(action,&QAction::triggered,this,[this,i]{armShape(i);});
     }
@@ -679,8 +709,38 @@ void UBTeachingTools::createShapeToolbar()
         if(!border){auto none=menu->addAction(tr("No fill"));none->setObjectName("lessonShapeNoFill");
         connect(none,&QAction::triggered,this,[this]{mNoFill=true;applyShapeStyle();});}
         auto panel=new QWidget;auto grid=new QGridLayout(panel);grid->setContentsMargins(5,5,5,5);
-        const auto colours=UBSettings::settings()->penColors(false);
-        for(int i=0;i<colours.size();++i){auto b=new QToolButton;const auto c=colours[i];b->setFixedSize(30,28);b->setStyleSheet(QString("QToolButton {background:%1;border:1px solid #777;}").arg(c.name()));b->setToolTip(c.name());grid->addWidget(b,i/5,i%5);connect(b,&QToolButton::clicked,this,[this,border,c,menu]{if(border){mNoBorder=false;mShapeBorder=c;}else{mNoFill=false;mShapeFill=c;}applyShapeStyle();menu->close();});}
+        auto settings = UBSettings::settings();
+        auto drawing = UBDrawingController::drawingController();
+        const int count = settings->penColors(false).size();
+        for (int i = 0; i < count; ++i) {
+            auto swatch = new QToolButton(panel);
+            swatch->setFixedSize(30, 28);
+            swatch->setContextMenuPolicy(Qt::CustomContextMenu);
+            auto updateSwatch = [swatch, settings, i] {
+                const auto colour = settings->penColors(false).at(i);
+                swatch->setStyleSheet(QString("QToolButton {background:%1;border:1px solid #777;}").arg(colour.name()));
+                swatch->setToolTip(tr("%1 · Right-click to change").arg(colour.name()));
+            };
+            updateSwatch();
+            connect(drawing, &UBDrawingController::colorPaletteChanged, swatch, updateSwatch);
+            grid->addWidget(swatch, i / 5, i % 5);
+            connect(swatch, &QToolButton::clicked, this, [this, border, settings, i, menu] {
+                const auto colour = settings->penColors(false).at(i);
+                if (border) {
+                    mNoBorder = false;
+                    mShapeBorder = colour;
+                } else {
+                    mNoFill = false;
+                    mShapeFill = colour;
+                }
+                applyShapeStyle();
+                menu->close();
+            });
+            connect(swatch, &QWidget::customContextMenuRequested, this, [this, menu, i] {
+                menu->close();
+                QTimer::singleShot(0, this, [this, i] { UBPaperInk::editPaletteColour(mWindow, i, false, false); });
+            });
+        }
         auto wrapper=new QWidgetAction(menu);wrapper->setDefaultWidget(panel);menu->addAction(wrapper);
         auto custom=menu->addAction(tr("Custom colour…"));connect(custom,&QAction::triggered,this,[this,border]{auto c=QColorDialog::getColor(border?mShapeBorder:mShapeFill,mWindow);if(!c.isValid())return;if(border){mNoBorder=false;mShapeBorder=c;}else{mNoFill=false;mShapeFill=c;}applyShapeStyle();});
         appearance->addWidget(button);return button;
@@ -689,8 +749,7 @@ void UBTeachingTools::createShapeToolbar()
     appearance->addWidget(new QLabel(tr("Width")));mShapeWidth=new QComboBox(panel);mShapeWidth->setObjectName("lessonShapeWidth");
     for(double w:{1.,2.,3.,5.,8.,12.})mShapeWidth->addItem(QString::number(w),w);
     mShapeWidth->setCurrentIndex(qMax(0,mShapeWidth->findData(settings->value("Teaching/ShapeWidth",3.).toDouble())));mShapeWidth->hide();
-    mPolygonControls=new QWidget(panel);auto polygonRow=new QHBoxLayout(mPolygonControls);polygonRow->setContentsMargins(0,0,0,0);polygonRow->addWidget(new QLabel(tr("Sides")));polygonRow->addWidget(mPolygonSides);finish->addWidget(mPolygonControls);mPolygonControls->setVisible(mShapeType==9);
-    mShapeHint=new QLabel(panel);mShapeHint->setStyleSheet("font-size:11px;color:#56625b;");finish->addWidget(mShapeHint);finish->addStretch();
+    mPolygonControls=new QWidget(panel);auto polygonRow=new QHBoxLayout(mPolygonControls);polygonRow->setContentsMargins(0,0,0,0);polygonRow->addWidget(new QLabel(tr("Sides")));polygonRow->addWidget(mPolygonSides);appearance->addWidget(mPolygonControls);mPolygonControls->setVisible(mShapeType==9);
     connect(mPolygonSides,QOverload<int>::of(&QSpinBox::valueChanged),this,[this]{
         if(mSyncingShape)return;
         if(mShapeTarget&&mShapeType==9){auto before=mShapeTarget->fileData();auto bounds=mShapeTarget->boundingRect().adjusted(12,12,-12,-12);mShapeTarget->setTeachingSvg(shapeSvg(bounds));mShapeTarget->commitTeachingSvg(before);}
@@ -698,10 +757,10 @@ void UBTeachingTools::createShapeToolbar()
     });
     connect(mShapeWidth,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{applyShapeStyle();});
     auto widthGroup=new QButtonGroup(panel);widthGroup->setExclusive(true);
-    for(int i=0;i<3;++i){const double width=QList<double>{1.,3.,8.}[i];auto button=new QToolButton(panel);button->setObjectName(QString("compactShapeWidth%1").arg(i));button->setToolTip(QStringList{tr("Thin"),tr("Medium"),tr("Thick")}[i]);button->setCheckable(true);widthGroup->addButton(button);button->setFixedSize(42,36);
-        QPixmap pix(30,18);pix.fill(Qt::transparent);QPainter painter(&pix);painter.setPen(QPen(QColor("#273b3b"),QList<double>{1.,3.,6.}[i]));painter.drawLine(3,9,27,9);painter.end();button->setIcon(QIcon(pix));button->setIconSize(QSize(30,18));appearance->addWidget(button);
+    for(int i=0;i<3;++i){const double width=QList<double>{1.,3.,8.}[i];auto button=new QToolButton(panel);button->setObjectName(QString("compactShapeWidth%1").arg(i));button->setToolTip(QStringList{tr("Thin"),tr("Medium"),tr("Thick")}[i]);button->setCheckable(true);widthGroup->addButton(button);
+        QPixmap pix(30,18);pix.fill(Qt::transparent);QPainter painter(&pix);painter.setPen(QPen(QColor("#273b3b"),QList<double>{1.,3.,6.}[i]));painter.drawLine(3,9,27,9);painter.end();button->setIcon(QIcon(pix));button->setIconSize(QSize(23,18));appearance->addWidget(button);
         connect(button,&QToolButton::clicked,this,[this,width]{mShapeWidth->setCurrentIndex(mShapeWidth->findData(width));});auto sync=[this,button,width]{button->setChecked(qFuzzyCompare(mShapeWidth->currentData().toDouble(),width));};connect(mShapeWidth,QOverload<int>::of(&QComboBox::currentIndexChanged),button,[sync](int){sync();});sync();}
-    auto close=new QToolButton(panel);close->setIcon(UBPaperInk::toolIcon("close"));close->setIconSize(QSize(22,22));close->setToolTip(tr("Close shape controls"));close->setFixedSize(36,36);shapes->addWidget(close,0,6,2,1,Qt::AlignTop);connect(close,&QToolButton::clicked,this,[this]{mShapes->setChecked(false);shapeDialog();});
+    auto close=new QToolButton(panel);close->setIcon(UBPaperInk::toolIcon("close"));close->setIconSize(QSize(22,22));close->setToolTip(tr("Close shape controls"));appearance->addWidget(close);connect(close,&QToolButton::clicked,this,[this]{mShapes->setChecked(false);shapeDialog();});
     auto attach=[this]{cancelShapeDrag();mShapeDrawing=false;QObject::disconnect(mShapeSelectionConnection);if(auto scene=UBApplication::boardController->activeScene())mShapeSelectionConnection=connect(scene.get(),&QGraphicsScene::selectionChanged,this,&UBTeachingTools::syncShapeSelection);syncShapeSelection();};
     connect(UBApplication::boardController,&UBBoardController::activeSceneChanged,this,attach);attach();
     connect(UBApplication::undoStack,&QUndoStack::indexChanged,this,[this](int){syncShapeSelection();});

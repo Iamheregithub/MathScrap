@@ -36,7 +36,7 @@ UBLessonTools::UBLessonTools(UBMainWindow *window):QObject(window),mWindow(windo
     });
     connect(cover,&QAction::triggered,this,[this](bool checked){
         if(checked){mCoverBar->show();armCover();}
-        else{cancelCoverDrag();mDrawingCover=false;mCoverBar->hide();UBApplication::boardController->controlView()->viewport()->unsetCursor();}
+        else{cancelCoverDrag();mDrawingCover=false;mDrawCover->setChecked(false);mCoverBar->hide();UBApplication::boardController->controlView()->viewport()->unsetCursor();}
     });
     createCoverToolbar();
     auto versions=add("actionLessonHistory",tr("Versions…"),QIcon(":/images/teaching/history.svg"));versions->setShortcut(QKeySequence("Ctrl+Alt+H"));connect(versions,&QAction::triggered,this,&UBLessonTools::showHistory);
@@ -108,7 +108,6 @@ void UBLessonTools::createCoverToolbar()
             svg->setTeachingSvg(doc.toByteArray());
         }
     });
-    auto close=mCoverBar->addAction(tr("Close"));close->setObjectName("lessonCoverClose");connect(close,&QAction::triggered,this,[this]{cancelCoverDrag();mDrawingCover=false;mDrawCover->setChecked(false);mCoverAction->setChecked(false);mCoverBar->hide();UBApplication::boardController->controlView()->viewport()->unsetCursor();});
     connect(UBApplication::boardController,&UBBoardController::activeSceneChanged,this,[this]{cancelCoverDrag();mDrawingCover=false;mDrawCover->setChecked(false);UBApplication::boardController->controlView()->viewport()->unsetCursor();});
     auto stop=[this]{cancelCoverDrag();mDrawingCover=false;mDrawCover->setChecked(false);mCoverBar->hide();mCoverAction->setChecked(false);UBApplication::boardController->controlView()->viewport()->unsetCursor();};
     connect(UBDrawingController::drawingController(),&UBDrawingController::stylusToolChanged,this,[stop](int tool,int){if(tool!=UBStylusTool::Selector)stop();});

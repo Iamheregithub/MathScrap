@@ -27,6 +27,7 @@ public:
     static QStringList defaultTools();
     static QString toolLabel(const QString &id);
     static QIcon toolIcon(const QString &id);
+    static void editPaletteColour(QWidget *parent, int index, bool marker, bool darkBackground);
     void sync();
 protected:
     bool eventFilter(QObject *object,QEvent *event) override;

@@ -602,14 +602,69 @@ bool checkPaperInk(QString *error)
     auto colour=panel->findChild<QToolButton*>("paperColour8");if(!colour)return fail("Paper colour swatches unavailable");colour->click();
     if(dc->currentToolColorIndex()!=8)return fail("Paper swatch did not select the native pen colour");dc->setColorIndex(old);
     panel->findChild<QToolButton*>("paperWidth2")->click();if(dc->currentToolWidthIndex()!=2)return fail("Paper stroke width did not update");
+    auto settings = UBSettings::settings();
+    const bool dark = settings->isDarkBackground();
+    const QColor custom("#5c367b");
+    const int editedSlot = 8;
+    auto editSwatch = [colour, custom](bool accept) {
+        bool opened = false;
+        QTimer answer;
+        answer.setSingleShot(true);
+        QObject::connect(&answer, &QTimer::timeout, [&] {
+            auto dialog = qobject_cast<QColorDialog*>(QApplication::activeModalWidget());
+            if (!dialog || dialog->objectName() != "paperPaletteColourDialog")
+                return;
+            opened = true;
+            dialog->setCurrentColor(custom);
+            accept ? dialog->accept() : dialog->reject();
+        });
+        answer.start(0);
+        const QPoint position = colour->rect().center();
+        QContextMenuEvent rightClick(QContextMenuEvent::Mouse, position, colour->mapToGlobal(position));
+        QApplication::sendEvent(colour, &rightClick);
+        return opened;
+    };
+    for (bool marker : {false, true}) {
+        auto tool = marker ? dock->findChild<QToolButton*>("paper-actionMarker") : pen;
+        if (marker)
+            tool->click();
+        const auto original = marker ? settings->markerColors(dark) : settings->penColors(dark);
+        const auto other = marker ? settings->penColors(dark) : settings->markerColors(dark);
+        const auto opposite = marker ? settings->markerColors(!dark) : settings->penColors(!dark);
+        const auto activeTool = dc->stylusTool();
+        const auto activeColour = dc->currentToolColorIndex();
+        const auto undo = UBApplication::undoStack->index();
+        const bool cancelled = editSwatch(false);
+        const auto afterCancel = marker ? settings->markerColors(dark) : settings->penColors(dark);
+        const bool accepted = editSwatch(true);
+        const auto afterEdit = marker ? settings->markerColors(dark) : settings->penColors(dark);
+        const auto afterOther = marker ? settings->penColors(dark) : settings->markerColors(dark);
+        const auto afterOpposite = marker ? settings->markerColors(!dark) : settings->penColors(!dark);
+        auto expected = original;
+        expected[editedSlot] = custom;
+        expected[editedSlot].setAlphaF(original.at(editedSlot).alphaF());
+        if (marker)
+            dc->setMarkerColor(dark, original.at(editedSlot), editedSlot);
+        else
+            dc->setPenColor(dark, original.at(editedSlot), editedSlot);
+        settings->save();
+        if (!cancelled || !accepted || afterCancel != original || afterEdit != expected
+            || afterOther != other || afterOpposite != opposite || dc->stylusTool() != activeTool
+            || dc->currentToolColorIndex() != activeColour || UBApplication::undoStack->index() != undo)
+            return fail("Right-click editing did not preserve the other palettes, current tool or lesson");
+    }
     shape->click();QApplication::processEvents();paper->sync();QApplication::processEvents();auto shapeBar=window->findChild<QToolBar*>("lessonShapeToolbar");
     if (!shapeBar || !shapeBar->isVisible() || !panel->isHidden() || !aboveCanvas(shapeBar))
         return fail("Shape controls are not docked above the canvas");
     window->findChild<QAction*>("actionTeachingShapes")->trigger();cover->click();QApplication::processEvents();paper->sync();QApplication::processEvents();
     auto coverBar=window->findChild<QToolBar*>("lessonCoverToolbar");
-    if (!coverBar || !coverBar->isVisible() || !aboveCanvas(coverBar))
-        return fail("Cover controls are not docked above the canvas");
-    cover->click();pen->click();QApplication::processEvents();
+    if (!coverBar || !coverBar->isVisible() || !aboveCanvas(coverBar)
+        || coverBar->findChild<QAction*>("lessonCoverClose"))
+        return fail("Cover controls are not docked above the canvas or still have a Close button");
+    cover->click();
+    if (!coverBar->isHidden() || cover->isChecked())
+        return fail("Clicking Cover again did not close the sub-toolbar");
+    pen->click();QApplication::processEvents();
     if(!board->selectedDocument()||pages->count()!=board->selectedDocument()->pageCount())return fail("Paper page list does not match the lesson");
     const int beforePages=board->selectedDocument()->pageCount();
     auto add=window->findChild<QToolButton*>("paper-actionNewPage");if(!add)return fail("Paper add-page control unavailable");add->click();QApplication::processEvents();
@@ -619,7 +674,7 @@ bool checkPaperInk(QString *error)
     if(board->activeSceneIndex()!=0||board->activeScene()==lastScene)return fail("Paper page thumbnail did not load the selected page");
     pen->click();QApplication::processEvents();
     const auto path=QFileInfo(qEnvironmentVariable("TEACHING_SMOKE_REPORT")).dir().filePath("paper-ink-window.png");window->grab().save(path);
-    auto settings=UBSettings::settings();const auto previousZoom=settings->value("Teaching/Bottom/actionZoomIn",false);settings->setValue("Teaching/Bottom/actionZoomIn",true);paper->rebuild();QApplication::processEvents();
+    const auto previousZoom=settings->value("Teaching/Bottom/actionZoomIn",false);settings->setValue("Teaching/Bottom/actionZoomIn",true);paper->rebuild();QApplication::processEvents();
     auto zoomButton=dock->findChild<QToolButton*>("paper-actionZoomIn");if(!zoomButton||dock->findChild<QToolButton*>("paper-actionZoomOut"))return fail("Zoom is not a single configurable button");
     settings->setValue("Teaching/ZoomOutTool",false);window->actionZoomIn->trigger();
     QMouseEvent zoomDouble(QEvent::MouseButtonDblClick,QPointF(zoomButton->rect().center()),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
@@ -1203,6 +1258,13 @@ bool checkShapeToolbar(QString *error)
     QApplication::processEvents();
     if(auto paper=window->findChild<UBPaperInk*>()){paper->sync();QEventLoop settle;QTimer::singleShot(60,&settle,&QEventLoop::quit);settle.exec();}
     window->grab().save(QFileInfo(qEnvironmentVariable("TEACHING_SMOKE_REPORT")).dir().filePath("shape-toolbar-window.png"));
+    if (window->width() >= 1000 && !UBSettings::settings()->value("Teaching/TouchFriendly", false).toBool()) {
+        auto widthButton = bar->findChild<QToolButton*>("compactShapeWidth0");
+        if (!widthButton || qAbs(widthButton->mapToGlobal(widthButton->rect().center()).y()
+                                 - border->mapToGlobal(border->rect().center()).y()) > 2
+            || bar->height() > 60)
+            return fail(QString("Shape controls did not fit in one row: height %1").arg(bar->height()));
+    }
     const int shapeBottom = bar->mapToGlobal(bar->rect().bottomLeft()).y();
     const int canvasTop = viewport->mapToGlobal(QPoint()).y();
     if (!window->menuWidget()->isAncestorOf(bar) || bar->height() > 300 || shapeBottom >= canvasTop)

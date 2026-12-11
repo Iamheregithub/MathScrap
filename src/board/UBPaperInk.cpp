@@ -86,7 +86,13 @@ public:
         p->drawText(QRect(frame.left(),frame.bottom()-22,frame.width(),20),Qt::AlignCenter,index.data().toString());p->restore();
     }
 };
-QString toolbarStyle(){return "QFrame#paperTopBar,QFrame#paperToolOptions {background:#f8f5ec;border:0;border-bottom:1px solid #ded8cc;} QToolButton {background:transparent;border:1px solid transparent;border-radius:9px;color:#273b3b;padding:5px;} QToolButton:hover {background:#eee9dd;} QToolButton:checked {background:#dceae4;border-color:#77a99a;} QToolButton:pressed {background:#c9ded4;} QLabel {color:#56625b;background:transparent;}";}
+QString toolbarStyle()
+{
+    return "QFrame#paperTopBar,QFrame#paperToolOptions,QToolBar#lessonCoverToolbar,QToolBar#lessonShapeToolbar "
+           "{background:#f8f5ec;border:0;border-bottom:1px solid #ded8cc;}"
+           "QToolBar {spacing:3px;padding:3px 8px;}"
+           "QToolButton {background:transparent;border:1px solid transparent;border-radius:9px;color:#273b3b;padding:5px;} QToolButton:hover {background:#eee9dd;} QToolButton:checked {background:#dceae4;border-color:#77a99a;} QToolButton:pressed {background:#c9ded4;} QLabel {color:#56625b;background:transparent;}";
+}
 }
 QStringList UBPaperInk::defaultTools(){return {"actionSelector","actionPen","actionMarker","actionEraser","actionPaperEraseAll","actionLine","actionTeachingShapes","actionLessonCover","actionText","actionTeachingFunctions","actionZoomIn"};}
 QString UBPaperInk::toolLabel(const QString &id){
@@ -303,6 +309,11 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
         auto swatch = new QToolButton(mToolOptions);
         swatch->setObjectName(QString("paperColour%1").arg(i));
         swatch->setCheckable(true);
+        swatch->setContextMenuPolicy(Qt::CustomContextMenu);
+        connect(swatch, &QWidget::customContextMenuRequested, this, [this, i] {
+            editPaletteColour(mWindow, i, optionsTool() == UBStylusTool::Marker,
+                              UBSettings::settings()->isDarkBackground());
+        });
         mColours.append(swatch);
         optionsLayout->addWidget(swatch);
         connect(swatch, &QToolButton::clicked, this, [this, i] {
@@ -354,24 +365,40 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
 }
 void UBPaperInk::adoptContextBars()
 {
-    for(const auto &name:QStringList{"lessonShapeToolbar","lessonCoverToolbar"})if(auto bar=mWindow->findChild<QToolBar*>(name)){
+    for (const auto &name : {"lessonShapeToolbar", "lessonCoverToolbar"}) {
+        auto bar = mWindow->findChild<QToolBar*>(name);
         mWindow->removeToolBarBreak(bar);
         mWindow->removeToolBar(bar);
         mToolbarArea->layout()->addWidget(bar);
-        mToolbarArea->layout()->setAlignment(bar, Qt::AlignLeft);
-        bar->setProperty("lessonOriginalStyle",QString("QToolBar{background:#fffdf7;border:1px solid #ddd7cb;border-radius:12px;spacing:3px;padding:7px;} QToolButton{color:#2b403b;background:transparent;border:1px solid transparent;border-radius:7px;height:30px;min-height:30px;padding:4px;margin:0;} QToolButton:hover{background:#eee9dd;} QToolButton:checked{background:#dceae4;border-color:#77a99a;} QLabel{color:#53625b;} QComboBox{background:#fffdf7;border:1px solid #d8d1c3;border-radius:5px;padding:4px;}"));
-        bar->setProperty("lessonOriginalIconSize",QSize(22,22));bar->setIconSize(QSize(22,22));
-        bar->setStyleSheet(bar->property("lessonOriginalStyle").toString());
-        if(name=="lessonCoverToolbar"){
-            for(auto a:bar->actions()){
-                if(a->text()==tr("Reveal selected")){a->setText(tr("Reveal"));a->setToolTip(tr("Reveal selected covers"));}
-                else if(a->text()==tr("Hide selected")){a->setText(tr("Hide"));a->setToolTip(tr("Hide selected covers"));}
-                else if(a->objectName()=="lessonCoverColour")a->setText(tr("Colour"));
-            }
-        }
-        for(auto a:bar->actions())if(a->text()==tr("Close")){a->setIcon(inkIcon("close"));a->setToolTip(tr("Close tool options"));}
+        bar->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        bar->setProperty("lessonOriginalStyle", toolbarStyle());
+        bar->setProperty("lessonOriginalIconSize", QSize(22, 22));
+        bar->setIconSize(QSize(22, 22));
+        bar->setStyleSheet(toolbarStyle());
         bar->hide();
     }
+}
+
+void UBPaperInk::editPaletteColour(QWidget *parent, int index, bool marker, bool darkBackground)
+{
+    auto settings = UBSettings::settings();
+    const auto colours = marker ? settings->markerColors(darkBackground) : settings->penColors(darkBackground);
+    if (index < 0 || index >= colours.size())
+        return;
+
+    QColorDialog dialog(colours.at(index), parent);
+    dialog.setObjectName("paperPaletteColourDialog");
+    dialog.setWindowTitle(tr("Change palette colour"));
+    dialog.setOption(QColorDialog::DontUseNativeDialog);
+    if (dialog.exec() != QDialog::Accepted || dialog.selectedColor() == colours.at(index))
+        return;
+
+    auto drawing = UBDrawingController::drawingController();
+    if (marker)
+        drawing->setMarkerColor(darkBackground, dialog.selectedColor(), index);
+    else
+        drawing->setPenColor(darkBackground, dialog.selectedColor(), index);
+    settings->save();
 }
 void UBPaperInk::buildSettingsMenu(QToolButton *button)
 {
@@ -437,7 +464,7 @@ void UBPaperInk::refreshPen()
     auto dc=UBDrawingController::drawingController();auto s=UBSettings::settings();const int tool=optionsTool();
     const bool touch=s->value("Teaching/TouchFriendly",false).toBool();
     const auto colours=tool==UBStylusTool::Marker?s->markerColors(s->isDarkBackground()):s->penColors(s->isDarkBackground());
-    for(int i=0;i<mColours.size()&&i<colours.size();++i){mColours[i]->setFixedSize(touch?39:31,touch?42:32);mColours[i]->setIconSize(touch?QSize(28,28):QSize(22,22));QPixmap pix(44,44);pix.fill(Qt::transparent);QPainter p(&pix);p.setRenderHint(QPainter::Antialiasing);p.setPen(QPen(QColor("#b8b2a5"),1));auto c=colours[i];c.setAlpha(255);p.setBrush(c);p.drawEllipse(QRectF(3,3,38,38));p.end();mColours[i]->setIcon(QIcon(pix));mColours[i]->setChecked((tool==UBStylusTool::Marker?s->markerColorIndex():s->penColorIndex())==i);mColours[i]->setToolTip(colours[i].name());mColours[i]->setVisible(tool!=UBStylusTool::Eraser);}
+    for(int i=0;i<mColours.size()&&i<colours.size();++i){mColours[i]->setFixedSize(touch?39:31,touch?42:32);mColours[i]->setIconSize(touch?QSize(28,28):QSize(22,22));QPixmap pix(44,44);pix.fill(Qt::transparent);QPainter p(&pix);p.setRenderHint(QPainter::Antialiasing);p.setPen(QPen(QColor("#b8b2a5"),1));auto c=colours[i];c.setAlpha(255);p.setBrush(c);p.drawEllipse(QRectF(3,3,38,38));p.end();mColours[i]->setIcon(QIcon(pix));mColours[i]->setChecked((tool==UBStylusTool::Marker?s->markerColorIndex():s->penColorIndex())==i);mColours[i]->setToolTip(tr("%1 · Right-click to change").arg(colours[i].name()));mColours[i]->setVisible(tool!=UBStylusTool::Eraser);}
     const QString mode=tool==UBStylusTool::Marker?"marker":tool==UBStylusTool::Line?(s->value("Teaching/DashedLines",false).toBool()?"dashed":"solid"):"pen";
     const int colourIndex=tool==UBStylusTool::Marker?s->markerColorIndex():s->penColorIndex();
     const QString colourKey=colours.value(colourIndex).name(QColor::HexRgb).mid(1);
