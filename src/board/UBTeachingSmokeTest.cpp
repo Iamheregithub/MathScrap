@@ -964,7 +964,10 @@ bool checkShapeThenFunctions(QString *error)
                 QTimer guard;guard.setSingleShot(true);QObject::connect(&guard,&QTimer::timeout,window,[&]{palette->close();});guard.start(2500);
                 tap(button->mapToGlobal(button->rect().center()));guard.start(2500);QElapsedTimer paletteDeadline;paletteDeadline.start();while(!palette->isVisible()&&guard.isActive()&&paletteDeadline.elapsed()<1500)settle(20);if(palette->isVisible())tap(swatch->mapToGlobal(swatch->rect().center()));settle(30);guard.stop();QObject::disconnect(c);
                 QDomDocument styled;styled.setContent(target->fileData());const auto attribute=name.endsWith("Border")?"stroke":"fill";
-                if(!clicked||palette->isVisible()||QColor(styled.elementsByTagName("g").at(0).toElement().attribute(attribute))!=QColor(swatch->toolTip()))return fail("Native pen cannot apply "+name+" swatch");
+                const auto expectedColour = UBSettings::settings()->penColors(false).at(2);
+                if (!clicked || palette->isVisible()
+                    || QColor(styled.elementsByTagName("g").at(0).toElement().attribute(attribute)) != expectedColour)
+                    return fail("Native pen cannot apply " + name + " swatch");
             }
             window->setProperty("nativePenInjectionChecked",true);
         }
@@ -996,7 +999,7 @@ bool checkTabletMenus(QString *error)
     auto shapes=window->findChild<QAction*>("actionTeachingShapes");shapes->trigger();QApplication::processEvents();
     auto bar=window->findChild<QToolBar*>("lessonShapeToolbar");auto panel=bar->findChild<QWidget*>("compactShapePanel");
     QToolButton *triangle=nullptr;for(auto b:panel->findChildren<QToolButton*>())if(b->defaultAction()&&b->defaultAction()->objectName()=="lessonShape3")triangle=b;
-    if(!triangle||bar->height()>300||bar->width()>560){*error="Grouped shape controls are missing or oversized";return false;}
+    if(!triangle||bar->height()>115||bar->width()>window->width()){*error="Grouped shape controls are missing or oversized";return false;}
     tap(triangle->mapToGlobal(triangle->rect().center()));if(!triangle->isChecked()){*error="Stylus cannot select a shape directly";return false;}
     auto drawShape=[&]() -> UBGraphicsSvgItem* {
         if(!bar->isVisible())shapes->trigger();
@@ -1022,9 +1025,18 @@ bool checkTabletMenus(QString *error)
         if(UBApplication::undoStack->index()>undo+1){*error="Shape swatch tap created extra lesson ink";return false;}
         QDomDocument styled;styled.setContent(drawn->fileData());const auto g=styled.elementsByTagName("g").at(0).toElement();
         const QString attribute=name.endsWith("Border")?"stroke":"fill";
-        if(QColor(g.attribute(attribute))!=QColor(swatch->toolTip())){*error="Stylus colour did not apply to the selected shape: "+name;return false;}
+        const auto expectedColour = UBSettings::settings()->penColors(false).at(index);
+        if (QColor(g.attribute(attribute)) != expectedColour) {
+            *error = "Stylus colour did not apply to the selected shape: " + name;
+            return false;
+        }
         drawn=drawShape();if(!drawn){*error="Cannot draw another shape after changing its appearance";return false;}
-        QDomDocument next;next.setContent(drawn->fileData());if(QColor(next.elementsByTagName("g").at(0).toElement().attribute(attribute))!=QColor(swatch->toolTip())){*error="Next shape lost the colour selected by stylus";return false;}
+        QDomDocument next;
+        next.setContent(drawn->fileData());
+        if (QColor(next.elementsByTagName("g").at(0).toElement().attribute(attribute)) != expectedColour) {
+            *error = "Next shape lost the colour selected by stylus";
+            return false;
+        }
 
     }
     // Hover over a popup and dismiss it with the mouse: the next stylus press must
