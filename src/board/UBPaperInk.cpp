@@ -355,7 +355,10 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
 void UBPaperInk::adoptContextBars()
 {
     for(const auto &name:QStringList{"lessonShapeToolbar","lessonCoverToolbar"})if(auto bar=mWindow->findChild<QToolBar*>(name)){
-        mWindow->removeToolBarBreak(bar);mWindow->removeToolBar(bar);mToolbarArea->layout()->addWidget(bar);
+        mWindow->removeToolBarBreak(bar);
+        mWindow->removeToolBar(bar);
+        mToolbarArea->layout()->addWidget(bar);
+        mToolbarArea->layout()->setAlignment(bar, Qt::AlignLeft);
         bar->setProperty("lessonOriginalStyle",QString("QToolBar{background:#fffdf7;border:1px solid #ddd7cb;border-radius:12px;spacing:3px;padding:7px;} QToolButton{color:#2b403b;background:transparent;border:1px solid transparent;border-radius:7px;height:30px;min-height:30px;padding:4px;margin:0;} QToolButton:hover{background:#eee9dd;} QToolButton:checked{background:#dceae4;border-color:#77a99a;} QLabel{color:#53625b;} QComboBox{background:#fffdf7;border:1px solid #d8d1c3;border-radius:5px;padding:4px;}"));
         bar->setProperty("lessonOriginalIconSize",QSize(22,22));bar->setIconSize(QSize(22,22));
         bar->setStyleSheet(bar->property("lessonOriginalStyle").toString());

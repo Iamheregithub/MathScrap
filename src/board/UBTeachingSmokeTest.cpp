@@ -575,8 +575,8 @@ bool checkPaperInk(QString *error)
     if(!docs||!docs->isVisible()||docs->text()!=QObject::tr("Documents"))return fail("Documents is not visible in the header");
     auto aboveCanvas = [board, window](QWidget *widget) {
         return window->menuWidget()->isAncestorOf(widget)
-            && widget->mapToGlobal(QPoint(0, widget->height())).y()
-                <= board->controlView()->mapToGlobal(QPoint()).y();
+            && widget->mapToGlobal(widget->rect().bottomLeft()).y()
+                < board->controlView()->viewport()->mapToGlobal(QPoint()).y();
     };
     if (!aboveCanvas(dock) || !aboveCanvas(panel)
         || board->controlView()->findChild<QWidget*>("paperDock")
@@ -1190,9 +1190,11 @@ bool checkShapeToolbar(QString *error)
     QApplication::processEvents();
     if(auto paper=window->findChild<UBPaperInk*>()){paper->sync();QEventLoop settle;QTimer::singleShot(60,&settle,&QEventLoop::quit);settle.exec();}
     window->grab().save(QFileInfo(qEnvironmentVariable("TEACHING_SMOKE_REPORT")).dir().filePath("shape-toolbar-window.png"));
-    if (!window->menuWidget()->isAncestorOf(bar) || bar->height() > 300
-        || bar->mapToGlobal(QPoint(0, bar->height())).y() > board->controlView()->mapToGlobal(QPoint()).y())
-        return fail("Shape panel overlaps the lesson canvas or is oversized");
+    const int shapeBottom = bar->mapToGlobal(bar->rect().bottomLeft()).y();
+    const int canvasTop = viewport->mapToGlobal(QPoint()).y();
+    if (!window->menuWidget()->isAncestorOf(bar) || bar->height() > 300 || shapeBottom >= canvasTop)
+        return fail(QString("Shape panel bounds: height %1, bottom %2, canvas top %3")
+                    .arg(bar->height()).arg(shapeBottom).arg(canvasTop));
     window->grab().save(QFileInfo(qEnvironmentVariable("TEACHING_SMOKE_REPORT")).dir().filePath("shape-toolbar-window.png"));
     window->actionPen->trigger();if(bar->isVisible())return fail("Pen did not dismiss shape controls");
     action->trigger();if(UBDrawingController::drawingController()->stylusTool()!=UBStylusTool::Selector)return fail("Shapes did not activate selection for an existing shape");auto shapeChoice=bar->findChild<QAction*>("lessonShape0");shapeChoice->trigger();
