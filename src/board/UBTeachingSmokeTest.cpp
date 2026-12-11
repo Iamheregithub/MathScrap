@@ -759,8 +759,21 @@ bool checkPenTrayTablet(QString *error)
     tap(line,true);tap(line,true);
     if(settings->value("Teaching/DashedLines").toBool()==dashed)return fail("Stylus double-tap no longer changes the combined Line style");
     dc->setLineTool(dashed);tap(pen,true);
-    const QPoint margin=dock->mapToGlobal(QPoint(3,3));tablet(viewport,QEvent::TabletPress,margin,Qt::LeftButton,Qt::LeftButton);tablet(viewport,QEvent::TabletRelease,margin,Qt::LeftButton,Qt::NoButton);
-    if(UBApplication::undoStack->index()!=undo||scene->items().size()!=items)return fail("Stylus tapping the toolbar background creates ink");
+    if (dc->stylusTool() != UBStylusTool::Pen || !panel->isVisible()
+        || UBApplication::undoStack->index() != undo || scene->items().size() != items)
+        return fail("Returning from Line to Pen changed the lesson or did not open Pen options");
+    auto header = window->findChild<QFrame*>("paperTopBar");
+    const QPoint background(2, header->height() / 2);
+    if (header->childAt(background))
+        return fail("The toolbar background tap would hit a control");
+    const QPoint margin = header->mapToGlobal(background);
+    tablet(viewport,QEvent::TabletPress,margin,Qt::LeftButton,Qt::LeftButton);
+    tablet(viewport,QEvent::TabletRelease,margin,Qt::LeftButton,Qt::NoButton);
+    if (UBApplication::undoStack->index() != undo || scene->items().size() != items
+        || dc->stylusTool() != UBStylusTool::Pen)
+        return fail(QString("Stylus tapping the toolbar background changed the lesson: undo %1/%2, items %3/%4, tool %5")
+                    .arg(UBApplication::undoStack->index()).arg(undo)
+                    .arg(scene->items().size()).arg(items).arg(dc->stylusTool()));
     const QRect canvasBeforeStroke(viewport->mapToGlobal(QPoint()), viewport->size());
     const QPoint start=viewport->mapToGlobal(QPoint(viewport->width()/2,viewport->height()/3)),end=start+QPoint(90,30);
     tablet(viewport,QEvent::TabletPress,start,Qt::LeftButton,Qt::LeftButton);tablet(viewport,QEvent::TabletMove,end,Qt::NoButton,Qt::LeftButton);tablet(viewport,QEvent::TabletRelease,end,Qt::LeftButton,Qt::NoButton);
