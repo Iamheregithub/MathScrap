@@ -1974,13 +1974,16 @@ bool checkGraphExport(QWebEngineView *view, QString *error)
     QApplication::clipboard()->clear();
     QEventLoop loop;
     QTimer poll;
-    bool saved = false;
+    int saved = 0;
     QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
         auto dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
-        if (!saved && dialog && dialog->acceptMode() == QFileDialog::AcceptSave) {
-            saved = true;
-            dialog->selectFile(path);
-            QMetaObject::invokeMethod(dialog, "accept", Qt::QueuedConnection);
+        if (saved < 2 && dialog && dialog->acceptMode() == QFileDialog::AcceptSave) {
+            const QString name = saved++ == 0 ? "graph.png" : "graph.svg";
+            dialog->setDirectory(dir.path());
+            dialog->selectFile(name);
+            if (auto edit = dialog->findChild<QLineEdit*>("fileNameEdit")) edit->setText(name);
+            qWarning() << "GraphDesk export destination" << dialog->selectedFiles();
+            QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
         }
         if (QFileInfo::exists(path) && QApplication::clipboard()->mimeData()
             && QApplication::clipboard()->mimeData()->hasImage()) loop.quit();
@@ -1994,6 +1997,7 @@ bool checkGraphExport(QWebEngineView *view, QString *error)
     view->page()->runJavaScript(R"JS((async()=>{
         $('exportBtn').click();
         await $('pngBtn').onclick();
+        await $('svgBtn').onclick();
         await $('copyBtn').onclick();
     })())JS");
     loop.exec();
@@ -2011,6 +2015,10 @@ bool checkGraphExport(QWebEngineView *view, QString *error)
             }
         return false;
     };
+    QFile svg(dir.filePath("graph.svg"));
+    if (!svg.open(QIODevice::ReadOnly) || !svg.readAll().contains("stroke-dasharray")) {
+        *error = "Missing GraphDesk SVG or dashed curve"; return false;
+    }
     if (!hasCurve(png) || !hasCurve(copied)) { *error = "Missing plotted curve in PNG or clipboard"; return false; }
     return true;
 }
@@ -2200,7 +2208,7 @@ void scheduleTeachingSmokeTest(QObject *context)
                     finish(false, exportError); return;
                 }
                 finish(report.value("ok").toBool(), report.value("ok").toBool()
-                    ? "Startup, ink/highlight layering and pixels, triangle undo/redo, ten swatches, GraphDesk Astra four-function export/restore, PNG file and clipboard pixels, Documents PDF selection/all/single pages with both exporters, page order and original PDF/annotation pixels passed"
+                    ? "Startup, ink/highlight layering and pixels, triangle undo/redo, ten swatches, GraphDesk Astra four-function export/restore, SVG file, PNG file and clipboard pixels, Documents PDF selection/all/single pages with both exporters, page order and original PDF/annotation pixels passed"
                     : "GraphDesk check failed: " + result.toString());
                 });
             });
