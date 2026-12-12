@@ -263,11 +263,13 @@ class UBGraphicsScene: public UBCoreGraphicsScene, public UBItem, public std::en
                 {
                 }
 
-                SceneViewState(qreal pZoomFactor, int pHorizontalPosition, int pVerticalPostition, QPointF sceneCenter = QPointF())// 1595/1605
+                SceneViewState(qreal pZoomFactor, int pHorizontalPosition, int pVerticalPostition,
+                               QPointF sceneCenter = QPointF(), QPointF viewportCenter = QPointF())
                     : zoomFactor{pZoomFactor}
                     , horizontalPosition{pHorizontalPosition}
                     , verticalPostition{pVerticalPostition}
                     , mLastSceneCenter{sceneCenter}
+                    , visibleCenter{viewportCenter}
                 {
                 }
 
@@ -275,6 +277,7 @@ class UBGraphicsScene: public UBCoreGraphicsScene, public UBItem, public std::en
                 int horizontalPosition{0};
                 int verticalPostition{0};
                 QPointF mLastSceneCenter{};
+                QPointF visibleCenter{};
         };
 
         SceneViewState viewState() const

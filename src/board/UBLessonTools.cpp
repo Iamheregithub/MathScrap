@@ -36,7 +36,7 @@ UBLessonTools::UBLessonTools(UBMainWindow *window):QObject(window),mWindow(windo
     });
     connect(cover,&QAction::triggered,this,[this](bool checked){
         if(checked){mCoverBar->show();armCover();}
-        else{cancelCoverDrag();mDrawingCover=false;mCoverBar->hide();UBApplication::boardController->controlView()->viewport()->unsetCursor();}
+        else{cancelCoverDrag();mDrawingCover=false;mDrawCover->setChecked(false);mCoverBar->hide();UBApplication::boardController->controlView()->viewport()->unsetCursor();}
     });
     createCoverToolbar();
     auto versions=add("actionLessonHistory",tr("Versions…"),QIcon(":/images/teaching/history.svg"));versions->setShortcut(QKeySequence("Ctrl+Alt+H"));connect(versions,&QAction::triggered,this,&UBLessonTools::showHistory);
@@ -108,7 +108,6 @@ void UBLessonTools::createCoverToolbar()
             svg->setTeachingSvg(doc.toByteArray());
         }
     });
-    auto close=mCoverBar->addAction(tr("Close"));close->setObjectName("lessonCoverClose");connect(close,&QAction::triggered,this,[this]{cancelCoverDrag();mDrawingCover=false;mDrawCover->setChecked(false);mCoverAction->setChecked(false);mCoverBar->hide();UBApplication::boardController->controlView()->viewport()->unsetCursor();});
     connect(UBApplication::boardController,&UBBoardController::activeSceneChanged,this,[this]{cancelCoverDrag();mDrawingCover=false;mDrawCover->setChecked(false);UBApplication::boardController->controlView()->viewport()->unsetCursor();});
     auto stop=[this]{cancelCoverDrag();mDrawingCover=false;mDrawCover->setChecked(false);mCoverBar->hide();mCoverAction->setChecked(false);UBApplication::boardController->controlView()->viewport()->unsetCursor();};
     connect(UBDrawingController::drawingController(),&UBDrawingController::stylusToolChanged,this,[stop](int tool,int){if(tool!=UBStylusTool::Selector)stop();});
@@ -159,7 +158,10 @@ void UBLessonTools::applyTouchMode()
             bar->setProperty("lessonOriginalStyle",bar->styleSheet());bar->setProperty("lessonOriginalIconSize",bar->iconSize());
         }
         bar->setIconSize(touch?QSize(40,40):bar->property("lessonOriginalIconSize").toSize());
-        bar->setStyleSheet(bar->property("lessonOriginalStyle").toString()+(touch?QString(" QToolButton {min-height:48px;min-width:44px;padding:6px;} QComboBox {min-height:40px;}"):QString()));
+        const bool cover = bar == mCoverBar;
+        const QString touchStyle = cover ? QString(" QToolButton {min-width:44px;}")
+            : QString(" QToolButton {min-height:48px;min-width:44px;padding:6px;} QComboBox {min-height:40px;}");
+        bar->setStyleSheet(bar->property("lessonOriginalStyle").toString() + (touch ? touchStyle : QString()));
     }
     for(auto palette:mWindow->findChildren<UBStylusPalette*>()){
         palette->setButtonIconSize(touch?QSize(56,56):QSize(42,42));palette->layout()->invalidate();palette->adjustSize();palette->initPosition();
@@ -175,7 +177,7 @@ bool UBLessonTools::eventFilter(QObject *watched,QEvent *event)
     auto board=UBApplication::boardController;if(!board||!board->controlView())return false;
     auto view=board->controlView();
     if(event->type()==QEvent::Move||event->type()==QEvent::Resize||event->type()==QEvent::Show||event->type()==QEvent::Hide){
-        if(auto panel=qobject_cast<QWidget*>(watched);panel&&QStringList{"paperDock","paperPenPanel","lessonCoverToolbar","lessonShapeToolbar","paperPages"}.contains(panel->objectName())){
+        if(auto panel=qobject_cast<QWidget*>(watched);panel && (panel == view->viewport() || panel->objectName() == "paperPages")){
             QTimer::singleShot(0,this,[]{if(auto scene=UBApplication::boardController->activeScene())for(auto item:scene->items())if(auto svg=dynamic_cast<UBGraphicsSvgItem*>(item);svg&&svg->isLessonCover())svg->refreshCoverControls();});
         }
     }
@@ -196,7 +198,7 @@ bool UBLessonTools::eventFilter(QObject *watched,QEvent *event)
         position=view->viewport()->mapFromGlobal(e->globalPosF().toPoint());
 #endif
     }else{auto e=static_cast<QMouseEvent*>(event);if(type!=QEvent::MouseMove&&e->button()!=Qt::LeftButton)return false;position=e->pos();}
-    // Tablet packets aimed at floating toolbars can be forwarded to the viewport.
+    // Tablet packets aimed at toolbar controls can be forwarded to the viewport.
     // Only an already-started gesture may continue outside the lesson canvas.
     if(!QRectF(view->viewport()->rect()).contains(position)&&!mShadeDrag&&!mMoveCover&&!mButtonCover&&!mCoverPreview&&!mLockedPress)return false;
     auto scene=board->activeScene();if(!scene)return false;const auto point=view->mapToScene(position.toPoint());

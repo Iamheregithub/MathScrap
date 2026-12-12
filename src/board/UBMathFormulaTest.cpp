@@ -81,7 +81,6 @@ bool checkMathFormulae(QString *error){
         auto view=board->controlView();
         const auto bounds=view->viewportTransform().mapRect(item->sceneBoundingRect());
         QRectF available=view->viewport()->rect();
-        if(auto dock=view->findChild<QWidget*>("paperDock"))if(dock->isVisible())available.setBottom(dock->mapTo(view->viewport(),QPoint(0,0)).y());
         return available.contains(bounds);
     };
     if(!fitsCanvas())return fail("Inserted formula is outside the visible canvas or behind the dock");
