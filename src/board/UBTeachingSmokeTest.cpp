@@ -1966,6 +1966,55 @@ bool checkMemoryCycles(QString *error)
 #endif
 }
 
+bool checkGraphExport(QWebEngineView *view, QString *error)
+{
+    QTemporaryDir dir;
+    if (!dir.isValid()) { *error = "Graph test directory unavailable"; return false; }
+    const auto path = dir.filePath("graph.png");
+    QApplication::clipboard()->clear();
+    QEventLoop loop;
+    QTimer poll;
+    bool saved = false;
+    QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
+        auto dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        if (!saved && dialog && dialog->acceptMode() == QFileDialog::AcceptSave) {
+            saved = true;
+            dialog->selectFile(path);
+            QMetaObject::invokeMethod(dialog, "accept", Qt::QueuedConnection);
+        }
+        if (QFileInfo::exists(path) && QApplication::clipboard()->mimeData()
+            && QApplication::clipboard()->mimeData()->hasImage()) loop.quit();
+    });
+    QTimer::singleShot(15000, &loop, [&] {
+        poll.stop();
+        if (auto dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget())) dialog->reject();
+        loop.quit();
+    });
+    poll.start(100);
+    view->page()->runJavaScript(R"JS((async()=>{
+        $('exportBtn').click();
+        await $('pngBtn').onclick();
+        await $('copyBtn').onclick();
+    })())JS");
+    loop.exec();
+    const QImage png(path);
+    const auto copied = QApplication::clipboard()->image();
+    if (png.isNull() || png.size() != copied.size()) {
+        *error = QString("Graph Save As dialog=%1 PNG=%2 clipboard=%3").arg(saved).arg(png.width()).arg(copied.width());
+        return false;
+    }
+    auto hasCurve = [](const QImage &image) {
+        for (int y=0; y<image.height(); y+=2)
+            for (int x=0; x<image.width(); x+=2) {
+                const auto pixel = image.pixel(x,y);
+                if (qRed(pixel)>200 && qGreen(pixel)<60 && qBlue(pixel)<60) return true;
+            }
+        return false;
+    };
+    if (!hasCurve(png) || !hasCurve(copied)) { *error = "Missing plotted curve in PNG or clipboard"; return false; }
+    return true;
+}
+
 void finish(bool passed, const QString &detail) {
     const QString path = qEnvironmentVariable("TEACHING_SMOKE_REPORT");
     QFile file(path);
@@ -2135,11 +2184,15 @@ void scheduleTeachingSmokeTest(QObject *context)
                 importProject(JSON.parse(JSON.stringify(project())));
                 return JSON.stringify({ok:project().plots.length===4&&svg===exportScene(scene(),'key').svg&&svg.includes('stroke-dasharray')});
                 }catch(e){return JSON.stringify({ok:false,error:String(e)})}})())JS";
-            view->page()->runJavaScript(script,[](const QVariant &result) {
+            view->page()->runJavaScript(script,[view](const QVariant &result) {
                 UBApplication::mainWindow->grab().save(QFileInfo(qEnvironmentVariable("TEACHING_SMOKE_REPORT")).dir().filePath("graphdesk-window.png"));
                 const auto report = QJsonDocument::fromJson(result.toString().toUtf8()).object();
-                QTimer::singleShot(0, qApp, [report, result] {
+                QTimer::singleShot(0, qApp, [view, report, result] {
                 QString exportError;
+                QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+                if (report.value("ok").toBool() && !checkGraphExport(view, &exportError)) {
+                    finish(false, exportError); return;
+                }
                 if (report.value("ok").toBool() && !checkDocumentThumbnails(&exportError)) {
                     finish(false, exportError); return;
                 }
@@ -2147,7 +2200,7 @@ void scheduleTeachingSmokeTest(QObject *context)
                     finish(false, exportError); return;
                 }
                 finish(report.value("ok").toBool(), report.value("ok").toBool()
-                    ? "Startup, ink/highlight layering and pixels, triangle undo/redo, ten swatches, GraphDesk four-function export/restore, Documents PDF selection/all/single pages with both exporters, page order and original PDF/annotation pixels passed"
+                    ? "Startup, ink/highlight layering and pixels, triangle undo/redo, ten swatches, GraphDesk Astra four-function export/restore, PNG file and clipboard pixels, Documents PDF selection/all/single pages with both exporters, page order and original PDF/annotation pixels passed"
                     : "GraphDesk check failed: " + result.toString());
                 });
             });

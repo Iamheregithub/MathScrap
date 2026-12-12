@@ -21,6 +21,17 @@ class QToolButton;
 class QGraphicsPathItem;
 class QGraphicsScene;
 class QRectF;
+class UBGraphExport : public QObject
+{
+    Q_OBJECT
+public:
+    explicit UBGraphExport(QWebEngineView *view);
+    Q_INVOKABLE QString transfer(const QString &name, const QString &encoded, bool copy);
+private:
+    QWebEngineView *mView;
+    bool mSaving = false;
+};
+
 class UBTeachingTools : public QObject
 {
 public:

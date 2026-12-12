@@ -6,6 +6,10 @@
 #include <QtWidgets>
 #include <QWebEngineView>
 #include <QWebEnginePage>
+#include <QWebChannel>
+#include <QPrinter>
+#include <QPrintDialog>
+#include <QSaveFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -466,6 +470,42 @@ void UBTeachingTools::customize()
     if(dialog.exec()==QDialog::Accepted)apply();
 }
 
+UBGraphExport::UBGraphExport(QWebEngineView *view) : QObject(view), mView(view)
+{
+    auto channel = new QWebChannel(view);
+    channel->registerObject("graphExport", this);
+    view->page()->setWebChannel(channel);
+}
+
+QString UBGraphExport::transfer(const QString &name, const QString &encoded, bool copy)
+{
+    static const QRegularExpression allowed(R"(^[A-Za-z0-9_-]{1,100}\.(png|svg|json)$)");
+    const auto match = allowed.match(name);
+    if (mView->url() != QUrl("qrc:/graphdesk/GraphDesk.html") || !match.hasMatch()
+        || encoded.isEmpty() || encoded.size() > 200000000 || mSaving)
+        return tr("Cannot export this graph.");
+    QScopedValueRollback<bool> saving(mSaving, true);
+    const auto data = QByteArray::fromBase64(encoded.toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+    const auto ext = match.captured(1);
+    if (data.isEmpty()) return tr("Empty export.");
+    if (copy) {
+        const auto image = QImage::fromData(data, "PNG");
+        if (image.isNull()) return tr("Cannot copy image.");
+        QApplication::clipboard()->setImage(image);
+        return {};
+    }
+    QFileDialog dialog(mView, tr("Save GraphDesk export"));
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setNameFilter(tr("%1 files (*.%2)").arg(ext.toUpper(), ext));
+    dialog.setDefaultSuffix(ext);
+    dialog.selectFile(name);
+    if (dialog.exec() != QDialog::Accepted) return tr("Save cancelled.");
+    QSaveFile file(dialog.selectedFiles().first());
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+        return tr("Could not save graph: %1").arg(file.errorString());
+    return {};
+}
+
 void UBTeachingTools::openGraphDesk()
 {
     if (UBApplication::applicationController->displayMode() != UBApplicationController::Board)
@@ -483,6 +523,16 @@ void UBTeachingTools::openGraphDesk()
         layout->addLayout(buttons);
         connect(edit, &QPushButton::clicked, this, &UBTeachingTools::editSelectedGraph);
         mGraph = new QWebEngineView;
+        new UBGraphExport(mGraph);
+        connect(mGraph, &QWebEngineView::printRequested, mGraph, [this] {
+            auto printer = QSharedPointer<QPrinter>::create(QPrinter::HighResolution);
+            QPrintDialog dialog(printer.data(), mGraph);
+            if (dialog.exec() != QDialog::Accepted) return;
+            connect(mGraph, &QWebEngineView::printFinished, mGraph, [this, printer](bool ok) {
+                if (!ok) QMessageBox::warning(mGraph, tr("GraphDesk"), tr("Printing failed."));
+            }, Qt::SingleShotConnection);
+            mGraph->print(printer.data());
+        });
         layout->addWidget(mGraph);
         connect(insert, &QPushButton::clicked, this, &UBTeachingTools::insertGraph);
         insert->setEnabled(false); edit->setEnabled(false); update->setEnabled(false);
@@ -490,7 +540,7 @@ void UBTeachingTools::openGraphDesk()
             insert->setEnabled(ok); edit->setEnabled(ok); update->setEnabled(ok);
         });
         mGraph->load(QUrl("qrc:/graphdesk/GraphDesk.html"));
-        mWindow->teachingTabs()->addTab(mGraphTab, tr("GraphDesk"));
+        mWindow->teachingTabs()->addTab(mGraphTab, tr("GraphDesk Astra"));
     }
     mWindow->teachingTabs()->setCurrentWidget(mGraphTab);
 }
