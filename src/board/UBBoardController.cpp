@@ -227,7 +227,7 @@ void UBBoardController::setupViews()
     mControlContainer->setObjectName("ubBoardControlContainer");
     mMainWindow->addBoardWidget(mControlContainer);
 
-    connect(mControlView, &UBBoardView::resized, this, &UBBoardController::boardViewResized);
+    connect(mControlView, SIGNAL(resized(QResizeEvent*)), this, SLOT(boardViewResized(QResizeEvent*)));
 
     // TODO UB 4.x Optimization do we have to create the display view even if their is
     // only 1 screen
@@ -1151,12 +1151,16 @@ void UBBoardController::persistViewPositionOnCurrentScene() const
     {
         // calculate center from transformation
         const QPointF viewRelativeCenter = mControlView->transform().inverted().map(QPointF{0, 0});
+        const auto viewport = mControlView->viewport()->size();
+        const QPointF viewportCenter(viewport.width() / 2.0, viewport.height() / 2.0);
+        const QPointF visibleCenter = mControlView->viewportTransform().inverted().map(viewportCenter);
         UBGraphicsScene::SceneViewState viewState
         {
             mControlView->transform().m11() / mSystemScaleFactor,
             mControlView->horizontalScrollBar()->value(),
             mControlView->verticalScrollBar()->value(),
-            viewRelativeCenter
+            viewRelativeCenter,
+            visibleCenter
         };
 
         mActiveScene->setViewState(viewState);
@@ -1950,7 +1954,7 @@ void UBBoardController::changeBackground(bool isDark, UBPageBackground pageBackg
     }
 }
 
-void UBBoardController::boardViewResized(QResizeEvent *event, const QPointF &previousCenter)
+void UBBoardController::boardViewResized(QResizeEvent *event)
 {
     const bool preserveCenter = mActiveScene && mControlView->scene() == mActiveScene
         && event->oldSize().isValid();
@@ -1965,13 +1969,12 @@ void UBBoardController::boardViewResized(QResizeEvent *event, const QPointF &pre
                 mControlView->horizontalScrollBar()->value(),
                 mControlView->verticalScrollBar()->value());
 
-    updateSystemScaleFactor();
-
-    // QGraphicsView uses scene coordinates here. Centering on the scene
-    // origin cancels the visible pan even when the zoom transform remembers it.
-    mControlView->centerOn(preserveCenter ? previousCenter : QPointF());
+    // Opening an options row resizes the viewport while the window stays the same.
+    // Keep the live magnification and use the center saved by zoom and Hand.
+    if (!preserveCenter || mMainWindow->size() != mViewFitWindowSize)
+        updateSystemScaleFactor();
     if (preserveCenter)
-        persistViewPositionOnCurrentScene();
+        mControlView->centerOn(mActiveScene->viewState().visibleCenter);
 
     if (mDisplayView && UBApplication::displayManager->hasDisplay()) {
         UBApplication::applicationController->adjustDisplayView();
@@ -2253,6 +2256,7 @@ void UBBoardController::persistCurrentScene(bool isAnAutomaticBackup, bool force
 
 void UBBoardController::updateSystemScaleFactor()
 {
+    mViewFitWindowSize = mMainWindow->size();
     if (mActiveScene)
     {
         qreal newScaleFactor = 1.0;

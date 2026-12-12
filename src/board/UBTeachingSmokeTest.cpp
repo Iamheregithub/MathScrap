@@ -599,7 +599,9 @@ bool checkPaperInk(QString *error)
     QApplication::processEvents();
     auto panel = window->findChild<QFrame*>("paperToolOptions");
     if (!perspectivePreserved())
-        return fail("Opening Pen options changed the visible zoom or center after a Hand drag");
+        return fail(QString("Opening Pen options changed the view after a Hand drag: zoom %1 to %2, scale %3 to %4, center shift %5 px")
+                    .arg(zoomBeforeOptions).arg(board->currentZoom()).arg(scaleBeforeOptions).arg(view->transform().m11())
+                    .arg(QLineF(centerBeforeOptions, sceneCenter()).length() * scaleBeforeOptions));
     if(!panel||panel->isHidden()||!dock->isVisible()||header->height()>66||header->width()<window->width()-12)return fail("Paper pen controls or compact header are not visible");
     const int penOptionsHeight = panel->height();
     auto docs=window->findChild<QToolButton*>("paperDocuments");

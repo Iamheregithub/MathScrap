@@ -313,6 +313,7 @@ class UBBoardController : public UBDocumentContainer
         QColor mMarkerColorOnDarkBackground;
         QColor mMarkerColorOnLightBackground;
         qreal mSystemScaleFactor;
+        QSize mViewFitWindowSize;
         bool mCleanupDone;
         QMap<QAction*, QPair<QString, QString> > mActionTexts;
         bool mCacheWidgetIsEnabled;
@@ -329,7 +330,7 @@ class UBBoardController : public UBDocumentContainer
 
     private slots:
         void stylusToolDoubleClicked(int tool);
-        void boardViewResized(QResizeEvent *event, const QPointF &previousCenter);
+        void boardViewResized(QResizeEvent *event);
         void updateBackgroundActionsState(bool isDark, UBPageBackground pageBackground);
         void colorPaletteChanged();
         void libraryDialogClosed(int ret);

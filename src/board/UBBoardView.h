@@ -77,7 +77,7 @@ public:
     QWidget *widgetForTabletEvent(QWidget *w, const QPoint &pos);
 #endif
 signals:
-    void resized(QResizeEvent *event, const QPointF &previousCenter);
+    void resized(QResizeEvent* event);
     void shown();
     void mouseReleased();
     void painted(const QRectF region);
