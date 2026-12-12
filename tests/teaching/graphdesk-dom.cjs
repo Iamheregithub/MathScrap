@@ -7,7 +7,11 @@ const errors=[];
 const consoleBridge=new VirtualConsole();consoleBridge.on('jsdomError',e=>errors.push(e.message));
 const dom=new JSDOM(fs.readFileSync(path.resolve(__dirname,'../../resources/graphdesk/GraphDesk.html'),'utf8'),{
  runScripts:'dangerously',url:'https://graphdesk.test/',pretendToBeVisual:true,virtualConsole:consoleBridge,
- beforeParse(w){w.structuredClone=structuredClone;w.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}};w.matchMedia=()=>({matches:false,addListener(){},removeListener(){}});}
+ beforeParse(w){
+  // jsdom has no modal dialog implementation. Astra binds these methods at startup.
+  w.HTMLDialogElement.prototype.showModal ??= function(){this.open=true};
+  w.HTMLDialogElement.prototype.close ??= function(){this.open=false;this.dispatchEvent(new w.Event('close'))};
+  w.structuredClone=structuredClone;w.ResizeObserver=class{observe(){} unobserve(){} disconnect(){}};w.matchMedia=()=>({matches:false,addListener(){},removeListener(){}});}
 });
 const w=dom.window;
 const result=w.eval(`(()=>{
