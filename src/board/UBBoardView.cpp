@@ -1931,13 +1931,18 @@ void UBBoardView::dropEvent (QDropEvent *event)
 
 void UBBoardView::resizeEvent (QResizeEvent * event)
 {
+    const bool preserveCenter = bIsControl && event->oldSize().isValid();
+    const QPointF oldViewportCenter(event->oldSize().width() / 2.0, event->oldSize().height() / 2.0);
+    const QPointF previousCenter = preserveCenter
+        ? viewportTransform().inverted().map(oldViewportCenter) : QPointF();
     const qreal maxWidth = width () * 10;
     const qreal maxHeight = height () * 10;
 
     setSceneRect (-(maxWidth / 2), -(maxHeight / 2), maxWidth, maxHeight);
-    centerOn (0, 0);
+    if (!preserveCenter)
+        centerOn(0, 0);
 
-    emit resized (event);
+    emit resized(event, previousCenter);
 }
 
 void UBBoardView::paintEvent(QPaintEvent *event)

@@ -329,7 +329,7 @@ class UBBoardController : public UBDocumentContainer
 
     private slots:
         void stylusToolDoubleClicked(int tool);
-        void boardViewResized(QResizeEvent* event);
+        void boardViewResized(QResizeEvent *event, const QPointF &previousCenter);
         void updateBackgroundActionsState(bool isDark, UBPageBackground pageBackground);
         void colorPaletteChanged();
         void libraryDialogClosed(int ret);

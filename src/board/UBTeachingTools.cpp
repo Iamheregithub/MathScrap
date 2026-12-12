@@ -235,7 +235,6 @@ UBTeachingTools::UBTeachingTools(UBMainWindow *window) : QObject(window), mWindo
     const QStringList paperOrder={"actionSelector","actionPen","actionMarker","actionEraser","actionLine","actionTeachingShapes","actionLessonCover","actionText","actionTeachingFunctions"};
     const auto remaining=mDefaultBottom;mDefaultBottom=paperOrder;for(const auto &id:remaining)if(!mDefaultBottom.contains(id))mDefaultBottom<<id;
     mDefaultBottom.removeAll("actionTeachingDash");
-    mDefaultBottom.removeAll("actionZoomOut");
     auto customizeAction = mCustomize = new QAction(tr("Customize workspace…"), this);
     customizeAction->setToolTip(tr("Choose visible tools and drag to change their order"));
     customizeAction->setObjectName("actionTeachingCustomize");
@@ -417,7 +416,7 @@ void UBTeachingTools::customize()
     auto search=new QLineEdit;search->setPlaceholderText(tr("Find a tool…"));search->setClearButtonEnabled(true);toolLayout->addWidget(search);
     auto available=new QListWidget;available->setObjectName("workspaceAvailableTools");available->setSelectionMode(QAbstractItemView::ExtendedSelection);available->setIconSize(QSize(26,26));available->setSpacing(4);toolLayout->addWidget(available,1);
     auto add=new QPushButton(tr("Add to toolbar"));add->setObjectName("workspaceAdd");toolLayout->addWidget(add,0,Qt::AlignRight);
-    auto note=new QLabel(tr("Line: double-click to switch solid / dashed. Zoom: double-click to switch in / out. Erase All has its own button beside Eraser."));note->setWordWrap(true);toolLayout->addWidget(note);
+    auto note=new QLabel(tr("Line: double-click to switch solid / dashed. Zoom In and Zoom Out can be added separately. Erase All has its own button beside Eraser."));note->setWordWrap(true);toolLayout->addWidget(note);
     auto covers=new QWidget;covers->setObjectName("workspaceCoverControls");auto coversLayout=new QVBoxLayout(covers);tabs->addTab(covers,tr("Covers"));
     auto coverHint=new QLabel(tr("Choose the default cover colour. Select a cover first to change its colour too."));coverHint->setWordWrap(true);coversLayout->addWidget(coverHint);
     for(const auto &id:{"lessonCoverColour"}){
@@ -435,7 +434,7 @@ void UBTeachingTools::customize()
     dialog.setStyleSheet("QDialog{background:#f7f3e9;color:#263c3b;} QTabWidget::pane{border:1px solid #ddd7cb;border-radius:8px;background:#fffdf7;} QTabBar::tab{padding:10px 18px;background:#eee9de;color:#263c3b;} QTabBar::tab:selected{background:#dceae4;} QListWidget{background:#fffdf7;border:1px solid #d8d2c5;border-radius:10px;padding:5px;outline:0;} QListWidget::item{padding:5px;border-radius:6px;color:#263c3b;} QListWidget::item:selected{background:#dceae4;color:#263c3b;} QLineEdit{padding:8px;background:#fffdf7;color:#263c3b;border:1px solid #d8d2c5;border-radius:6px;} QCheckBox{color:#263c3b;spacing:10px;}");
     const auto defaults=UBPaperInk::defaultTools();
     auto title=[&](const QString &id){auto label=UBPaperInk::toolLabel(id);return label.isEmpty()?(mBottom.value(id)?mBottom.value(id)->text():id):label;};
-    auto append=[&](QListWidget *list,const QString &id){if(!mBottom.contains(id)||id=="actionTeachingDash"||id=="actionZoomOut")return;auto item=new QListWidgetItem(UBPaperInk::toolIcon(id),title(id));item->setData(Qt::UserRole,id);item->setToolTip(mBottom.value(id)->toolTip());list->addItem(item);};
+    auto append=[&](QListWidget *list,const QString &id){if(!mBottom.contains(id)||id=="actionTeachingDash")return;auto item=new QListWidgetItem(UBPaperInk::toolIcon(id),title(id));item->setData(Qt::UserRole,id);item->setToolTip(mBottom.value(id)->toolTip());list->addItem(item);};
     auto populate=[&](bool restore){
         preview->clear();available->clear();search->clear();
         auto order=restore?defaults:settings->value("Teaching/BottomOrder",mDefaultBottom).toStringList();

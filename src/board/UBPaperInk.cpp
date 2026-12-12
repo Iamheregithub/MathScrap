@@ -91,12 +91,13 @@ QString toolbarStyle()
     return "QFrame#paperTopBar,QFrame#paperToolOptions,QToolBar#lessonCoverToolbar,QToolBar#lessonShapeToolbar "
            "{background:#f8f5ec;border:0;border-bottom:1px solid #ded8cc;}"
            "QToolBar {spacing:3px;padding:3px 8px;}"
+           "QToolBar#lessonCoverToolbar {padding:3px;}"
            "QToolButton {background:transparent;border:1px solid transparent;border-radius:9px;color:#273b3b;padding:5px;} QToolButton:hover {background:#eee9dd;} QToolButton:checked {background:#dceae4;border-color:#77a99a;} QToolButton:pressed {background:#c9ded4;} QLabel {color:#56625b;background:transparent;}";
 }
 }
 QStringList UBPaperInk::defaultTools(){return {"actionSelector","actionPen","actionMarker","actionEraser","actionPaperEraseAll","actionLine","actionTeachingShapes","actionLessonCover","actionText","actionTeachingFunctions","actionZoomIn"};}
 QString UBPaperInk::toolLabel(const QString &id){
-    const QMap<QString,QString> names={{"actionSelector",tr("Select")},{"actionPen",tr("Pen")},{"actionMarker",tr("Highlight")},{"actionEraser",tr("Eraser")},{"actionPaperEraseAll",tr("Erase All")},{"actionLine",tr("Line")},{"actionTeachingShapes",tr("Shapes")},{"actionLessonCover",tr("Cover")},{"actionText",tr("Text")},{"actionTeachingFunctions",tr("Functions")},{"actionZoomIn",tr("Zoom")}};
+    const QMap<QString,QString> names={{"actionSelector",tr("Select")},{"actionPen",tr("Pen")},{"actionMarker",tr("Highlight")},{"actionEraser",tr("Eraser")},{"actionPaperEraseAll",tr("Erase All")},{"actionLine",tr("Line")},{"actionTeachingShapes",tr("Shapes")},{"actionLessonCover",tr("Cover")},{"actionText",tr("Text")},{"actionTeachingFunctions",tr("Functions")},{"actionZoomIn",tr("Zoom In")},{"actionZoomOut",tr("Zoom Out")}};
     return names.value(id);
 }
 QIcon UBPaperInk::toolIcon(const QString &id){return inkIcon(id);}
@@ -111,23 +112,21 @@ QToolButton *UBPaperInk::button(QAction *source,const QString &label,QWidget *pa
 {
     auto b=new QToolButton(parent);b->setObjectName("paper-"+source->objectName());b->setAutoRaise(true);
     auto dash=source->objectName()=="actionLine"?mWindow->findChild<QAction*>("actionTeachingDash"):nullptr;
-    auto zoom=source->objectName()=="actionZoomIn"?mWindow->actionZoomOut:nullptr;
+    const bool zoom = source == mWindow->actionZoomIn || source == mWindow->actionZoomOut;
     auto proxy=new QAction(b);proxy->setText(label);proxy->setToolTip(source->toolTip());
-    auto update=[this,source,proxy,label,dash,zoom]{
+    auto update=[this,source,proxy,label,dash]{
         const bool dashed=dash&&UBSettings::settings()->value("Teaching/DashedLines",false).toBool();
-        const bool out=zoom&&UBSettings::settings()->value("Teaching/ZoomOutTool",false).toBool();
-        proxy->setText(zoom?(out?tr("Zoom −"):tr("Zoom +")):dash?(dashed?tr("Dashed"):tr("Line")):label);
-        proxy->setIcon(inkIcon(out?QString("actionZoomOut"):dashed?QString("actionTeachingDash"):source->objectName()));
-        proxy->setToolTip(zoom?tr("Zoom: click again to return to Select; double-click to switch in / out"):source->toolTip());
+        proxy->setText(dashed ? tr("Dashed") : label);
+        proxy->setIcon(inkIcon(dashed ? QString("actionTeachingDash") : source->objectName()));
+        proxy->setToolTip(source->toolTip());
         proxy->setEnabled(source->isEnabled());proxy->setCheckable(source->isCheckable());
-        proxy->setChecked((source->isChecked()||(dash&&dash->isChecked())||(zoom&&zoom->isChecked())));
+        proxy->setChecked((source->isChecked()||(dash&&dash->isChecked())));
     };
-    connect(source,&QAction::changed,b,update);if(dash)connect(dash,&QAction::changed,b,update);if(zoom)connect(zoom,&QAction::changed,b,update);
+    connect(source,&QAction::changed,b,update);if(dash)connect(dash,&QAction::changed,b,update);
     connect(proxy,&QAction::triggered,this,[this,source,b,dash,zoom,update]{
         const bool same=mOptionsAction==source->objectName()&&UBDrawingController::drawingController()->stylusTool()==optionsTool();
-        const int active=UBDrawingController::drawingController()->stylusTool();
-        if(zoom&&(active==UBStylusTool::ZoomIn||active==UBStylusTool::ZoomOut))mWindow->actionSelector->trigger();
-        else if(zoom&&UBSettings::settings()->value("Teaching/ZoomOutTool",false).toBool())zoom->trigger();
+        if (zoom && source->isChecked())
+            mWindow->actionSelector->trigger();
         else if(dash&&UBSettings::settings()->value("Teaching/DashedLines",false).toBool())dash->trigger();else source->trigger();
         // A presentation action can toggle without the exclusive native action
         // emitting changed(). Always reconcile the visible selection state.
@@ -165,14 +164,6 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
         order.removeAll("actionTeachingDash");if(!order.isEmpty())settings->setValue("Teaching/BottomOrder",order);
         settings->setValue("Teaching/CombinedLineButton",true);settings->save();
     }
-    if(!settings->value("Teaching/CombinedZoomButton",false).toBool()){
-        const bool shown=settings->value("Teaching/Bottom/actionZoomIn",false).toBool()||settings->value("Teaching/Bottom/actionZoomOut",false).toBool();
-        settings->setValue("Teaching/Bottom/actionZoomIn",shown);settings->setValue("Teaching/Bottom/actionZoomOut",false);
-        auto order=settings->value("Teaching/BottomOrder").toStringList();
-        if(!order.contains("actionZoomIn")&&order.contains("actionZoomOut"))order[order.indexOf("actionZoomOut")]=QString("actionZoomIn");
-        order.removeAll("actionZoomOut");if(!order.isEmpty())settings->setValue("Teaching/BottomOrder",order);
-        settings->setValue("Teaching/CombinedZoomButton",true);settings->save();
-    }
     auto view=UBApplication::boardController->controlView();
     // Keep legacy actions registered for shortcuts, menus and saved preferences.
     // A zero-height presentation removes the ribbon without hiding Board mode.
@@ -191,7 +182,7 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
     mWindow->setMenuWidget(mToolbarArea);
     mToolbarArea->setAttribute(Qt::WA_NoMousePropagation);
 
-    auto header = new QFrame(mToolbarArea);
+    auto header = mHeader = new QFrame(mToolbarArea);
     header->setObjectName("paperTopBar");
     header->setStyleSheet(toolbarStyle());
     auto headerLayout = new QHBoxLayout(header);
@@ -435,9 +426,15 @@ void UBPaperInk::rebuild()
     const QStringList defaults=defaultTools();
     QStringList order=UBSettings::settings()->value("Teaching/BottomOrder",defaults).toStringList();order.removeDuplicates();for(const auto &id:defaults)if(!order.contains(id))order<<id;
     const bool touch=UBSettings::settings()->value("Teaching/TouchFriendly",false).toBool();
+    const int optionsHeight = (touch ? 42 : 32) + mToolOptions->layout()->contentsMargins().top()
+        + mToolOptions->layout()->contentsMargins().bottom();
+    mToolOptions->setFixedHeight(optionsHeight);
+    mWindow->findChild<QToolBar*>("lessonCoverToolbar")->setFixedHeight(optionsHeight);
+    if (!order.contains("actionZoomOut"))
+        order.append("actionZoomOut");
     for (auto navigation : mNavigationButtons)
         navigation->setMinimumSize(touch ? QSize(42, 42) : QSize(32, 32));
-    for(const auto &id:order){if(id=="actionTeachingDash"||id=="actionZoomOut"||id=="actionPointer")continue;auto source=mWindow->findChild<QAction*>(id);if(!source)continue;
+    for(const auto &id:order){if(id=="actionTeachingDash"||id=="actionPointer")continue;auto source=mWindow->findChild<QAction*>(id);if(!source)continue;
         const bool show=UBSettings::settings()->value("Teaching/Bottom/"+id,defaults.contains(id)).toBool();
         if(!show||!defaults.contains(id)&&!UBSettings::settings()->value("Teaching/Bottom/"+id).isValid()){continue;}
         const auto label = toolLabel(id);
@@ -514,6 +511,13 @@ void UBPaperInk::refreshPages()
         }
     }
 }
+int UBPaperInk::optionsHeight() const
+{
+    // The canvas can receive its resize before the toolbar has its new geometry.
+    return mToolbarArea && mHeader && mDrawingTools && mToolbarArea->isVisible() && mDrawingTools->isVisible()
+        ? qMax(0, mToolbarArea->sizeHint().height() - mHeader->sizeHint().height()) : 0;
+}
+
 void UBPaperInk::sync()
 {
     if(mClosing)return;
@@ -686,7 +690,7 @@ bool UBPaperInk::routeTabletEvent(QWidget *receiver,QTabletEvent *event)
     if(auto popup=QApplication::activePopupWidget();popup&&popup->rect().contains(popup->mapFromGlobal(global.toPoint())))
         target=popup->childAt(popup->mapFromGlobal(global.toPoint()))?popup->childAt(popup->mapFromGlobal(global.toPoint())):popup;
     auto mouseType=type==QEvent::TabletPress?QEvent::MouseButtonPress:type==QEvent::TabletRelease?QEvent::MouseButtonRelease:QEvent::MouseMove;
-    const bool combined=target&&(target->property("paperSource").toString()=="actionLine"||target->objectName()=="paper-actionZoomIn");
+    const bool combined=target && target->property("paperSource").toString() == "actionLine";
     if(type==QEvent::TabletPress&&event->button()==Qt::LeftButton&&combined&&target==mLastTabletTap&&mTabletTapTimer.isValid()&&mTabletTapTimer.elapsed()<QApplication::doubleClickInterval()){
         mouseType=QEvent::MouseButtonDblClick;mTabletDoubleClick=true;mLastTabletTap=nullptr;mTabletTapTimer.invalidate();
     }
@@ -746,17 +750,6 @@ bool UBPaperInk::eventFilter(QObject *object,QEvent *event)
             tool->setProperty("paperIgnoreRelease",false);tool->setDown(false);return true;
         }
     }
-    if(tool&&tool->objectName()=="paper-actionZoomIn"){
-        if(event->type()==QEvent::MouseButtonDblClick&&static_cast<QMouseEvent*>(event)->button()==Qt::LeftButton){
-            const bool out=!UBSettings::settings()->value("Teaching/ZoomOutTool",false).toBool();
-            UBSettings::settings()->setValue("Teaching/ZoomOutTool",out);UBSettings::settings()->save();
-            (out?mWindow->actionZoomOut:mWindow->actionZoomIn)->trigger();
-            tool->setDown(false);tool->setProperty("paperIgnoreRelease",true);return true;
-        }
-        if(event->type()==QEvent::MouseButtonRelease&&tool->property("paperIgnoreRelease").toBool()){
-            tool->setProperty("paperIgnoreRelease",false);tool->setDown(false);return true;
-        }
-    }
     if(event->type()==QEvent::KeyPress&&static_cast<QKeyEvent*>(event)->key()==Qt::Key_Escape){
         closeOptions();if(auto scene=UBApplication::boardController->activeScene())scene->cancelCircleErase();
     }
@@ -766,11 +759,6 @@ bool UBPaperInk::eventFilter(QObject *object,QEvent *event)
     if(event->type()==QEvent::Show&&(qobject_cast<UBStylusPalette*>(object)||object==UBApplication::boardController->paletteManager()->leftPalette()||(!mLibraryOpen&&object==UBApplication::boardController->paletteManager()->rightPalette()))&&mWindow->boardToolBar->isVisible()){
         QPointer<QWidget> palette=qobject_cast<QWidget*>(object);QTimer::singleShot(0,this,[palette]{if(palette)palette->hide();});
     }
-    // Opening a toolbar row resizes the viewport. Keep the live zoom and pan
-    // for the resize handler, which restores the page's saved view position.
-    if (view && object == view->viewport() && event->type() == QEvent::Resize
-        && static_cast<QResizeEvent*>(event)->oldSize().isValid() && mDrawingTools->isVisible())
-        UBApplication::boardController->persistViewPositionOnCurrentScene();
     if ((object == view || object == mDrawingTools)
         && (event->type() == QEvent::Resize || event->type() == QEvent::Show))
         scheduleLayout();

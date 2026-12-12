@@ -1006,7 +1006,7 @@ void UBPreferencesController::rebuildPreferences()
     workspaceLayout->addWidget(appearance);workspaceLayout->addWidget(mPreferencesUI->modeGroupBox);
     mPreferencesUI->modeGroupBox->setTitle(tr("When MathScrap starts"));mPreferencesUI->modeLabel->setText(tr("Start in:"));
     mPreferencesUI->startModeComboBox->setItemText(0,tr("Lesson"));
-    workspaceLayout->addWidget(note(tr("Line: double-click to switch solid/dashed. Zoom: double-click to switch in/out; click the active Zoom tool again to return to Select.")));
+    workspaceLayout->addWidget(note(tr("Line: double-click to switch solid/dashed. Add Zoom In and Zoom Out separately in Customize Workspace.")));
     workspaceLayout->addStretch();addSection(workspace,"workspace",tr("Workspace"),tr("toolbar touch labels pages startup customize"));
 
     auto writing = page(tr("Writing & colours"),tr("Set your pen and highlighter palettes, pressure response and starting widths. Each colour remembers its chosen thickness separately for pen, highlighter, solid line and dashed line."));

@@ -158,7 +158,10 @@ void UBLessonTools::applyTouchMode()
             bar->setProperty("lessonOriginalStyle",bar->styleSheet());bar->setProperty("lessonOriginalIconSize",bar->iconSize());
         }
         bar->setIconSize(touch?QSize(40,40):bar->property("lessonOriginalIconSize").toSize());
-        bar->setStyleSheet(bar->property("lessonOriginalStyle").toString()+(touch?QString(" QToolButton {min-height:48px;min-width:44px;padding:6px;} QComboBox {min-height:40px;}"):QString()));
+        const bool cover = bar == mCoverBar;
+        const QString touchStyle = cover ? QString(" QToolButton {min-width:44px;}")
+            : QString(" QToolButton {min-height:48px;min-width:44px;padding:6px;} QComboBox {min-height:40px;}");
+        bar->setStyleSheet(bar->property("lessonOriginalStyle").toString() + (touch ? touchStyle : QString()));
     }
     for(auto palette:mWindow->findChildren<UBStylusPalette*>()){
         palette->setButtonIconSize(touch?QSize(56,56):QSize(42,42));palette->layout()->invalidate();palette->adjustSize();palette->initPosition();

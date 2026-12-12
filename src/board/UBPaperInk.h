@@ -29,6 +29,7 @@ public:
     static QIcon toolIcon(const QString &id);
     static void editPaletteColour(QWidget *parent, int index, bool marker, bool darkBackground);
     void sync();
+    int optionsHeight() const;
 protected:
     bool eventFilter(QObject *object,QEvent *event) override;
 private:
@@ -48,7 +49,7 @@ private:
     QToolButton *button(QAction *source,const QString &label,QWidget *parent);
     UBMainWindow *mWindow;
     QWidget *mToolbarArea=nullptr;
-    QFrame *mDrawingTools=nullptr,*mToolOptions=nullptr,*mPages=nullptr;
+    QFrame *mHeader=nullptr,*mDrawingTools=nullptr,*mToolOptions=nullptr,*mPages=nullptr;
     QLabel *mPageCount=nullptr;
     QListWidget *mPageList=nullptr;
     QToolButton *mPageToggle=nullptr,*mShapePicker=nullptr;

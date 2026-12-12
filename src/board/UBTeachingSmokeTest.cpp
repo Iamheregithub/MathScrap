@@ -561,16 +561,47 @@ bool checkPaperInk(QString *error)
     library->trigger();paper->sync();
     if(window->findChild<QAction*>("actionLessonSaveVersion")->text()!=QObject::tr("Create saved version…"))return fail("Saved version label is unclear");
     auto view = board->controlView();
-    board->zoom(1.25, QPointF(90, 60));
-    board->handScroll(-42, 33);
-    const qreal zoomBeforeOptions = board->currentZoom();
-    const QPointF centreBeforeOptions = view->transform().inverted().map(QPointF());
-    window->actionSelector->trigger();pen->click();QApplication::processEvents();auto panel=window->findChild<QFrame*>("paperToolOptions");
-    if (!qFuzzyCompare(board->currentZoom(), zoomBeforeOptions)
-        || QLineF(centreBeforeOptions, view->transform().inverted().map(QPointF())).length() > 1)
-        return fail("Opening pen options changed the lesson zoom or pan");
+    auto viewport = view->viewport();
+    const auto canvasMouse = [viewport](QEvent::Type type, QPoint point, Qt::MouseButton button, Qt::MouseButtons buttons) {
+        QMouseEvent event(type, point, viewport->mapToGlobal(point), button, buttons, Qt::NoModifier);
+        QApplication::sendEvent(viewport, &event);
+    };
+    const auto canvasClick = [&canvasMouse](QPoint point) {
+        canvasMouse(QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton);
+        canvasMouse(QEvent::MouseButtonRelease, point, Qt::LeftButton, Qt::NoButton);
+    };
+    const auto sceneCenter = [view, viewport] {
+        const QPointF center(viewport->width() / 2.0, viewport->height() / 2.0);
+        return view->viewportTransform().inverted().map(center);
+    };
     board->zoomRestore();
+    window->actionZoomIn->trigger();
+    const QPoint nearCenter = viewport->rect().center() + QPoint(30, 20);
+    canvasClick(nearCenter);
+    canvasClick(nearCenter);
+    const auto centerBeforeDrag = sceneCenter();
+    window->actionHand->trigger();
+    canvasMouse(QEvent::MouseButtonPress, nearCenter, Qt::LeftButton, Qt::LeftButton);
+    canvasMouse(QEvent::MouseMove, nearCenter + QPoint(105, -85), Qt::NoButton, Qt::LeftButton);
+    canvasMouse(QEvent::MouseButtonRelease, nearCenter + QPoint(105, -85), Qt::LeftButton, Qt::NoButton);
+    const qreal zoomBeforeOptions = board->currentZoom();
+    const qreal scaleBeforeOptions = view->transform().m11();
+    const QPointF centerBeforeOptions = sceneCenter();
+    if (zoomBeforeOptions <= 1 || QLineF(centerBeforeDrag, centerBeforeOptions).length() < 10)
+        return fail("Zooming and dragging with Hand did not set up a panned lesson");
+    const auto perspectivePreserved = [&] {
+        return qFuzzyCompare(board->currentZoom(), zoomBeforeOptions)
+            && qFuzzyCompare(view->transform().m11(), scaleBeforeOptions)
+            && QLineF(centerBeforeOptions, sceneCenter()).length() * scaleBeforeOptions <= 4;
+    };
+    pen->click();
+    QApplication::processEvents();
+    QApplication::processEvents();
+    auto panel = window->findChild<QFrame*>("paperToolOptions");
+    if (!perspectivePreserved())
+        return fail("Opening Pen options changed the visible zoom or center after a Hand drag");
     if(!panel||panel->isHidden()||!dock->isVisible()||header->height()>66||header->width()<window->width()-12)return fail("Paper pen controls or compact header are not visible");
+    const int penOptionsHeight = panel->height();
     auto docs=window->findChild<QToolButton*>("paperDocuments");
     if(!docs||!docs->isVisible()||docs->text()!=QObject::tr("Documents"))return fail("Documents is not visible in the header");
     auto aboveCanvas = [board, window](QWidget *widget) {
@@ -585,7 +616,10 @@ bool checkPaperInk(QString *error)
     if (dock->findChild<QToolButton*>("paper-actionTeachingDash"))
         return fail("Dashed Line still has a separate toolbar button");
     pen->click();paper->sync();QApplication::processEvents();
+    QApplication::processEvents();
     if(!panel->isHidden()||UBDrawingController::drawingController()->stylusTool()!=UBStylusTool::Pen)return fail("Closing the options changed the pen or layout reopened them");
+    if (!perspectivePreserved())
+        return fail("Closing Pen options changed the visible zoom or center");
     pen->click();QApplication::processEvents();if(panel->isHidden())return fail("Active Pen cannot reopen its options");
     auto lineButton=dock->findChild<QToolButton*>("paper-actionLine");
     if(!lineButton)return fail("Combined line tool unavailable");
@@ -656,14 +690,21 @@ bool checkPaperInk(QString *error)
     shape->click();QApplication::processEvents();paper->sync();QApplication::processEvents();auto shapeBar=window->findChild<QToolBar*>("lessonShapeToolbar");
     if (!shapeBar || !shapeBar->isVisible() || !panel->isHidden() || !aboveCanvas(shapeBar))
         return fail("Shape controls are not docked above the canvas");
+    if (!perspectivePreserved())
+        return fail("Opening Shapes changed the visible zoom or center");
     window->findChild<QAction*>("actionTeachingShapes")->trigger();cover->click();QApplication::processEvents();paper->sync();QApplication::processEvents();
     auto coverBar=window->findChild<QToolBar*>("lessonCoverToolbar");
     if (!coverBar || !coverBar->isVisible() || !aboveCanvas(coverBar)
         || coverBar->findChild<QAction*>("lessonCoverClose"))
         return fail("Cover controls are not docked above the canvas or still have a Close button");
+    if (!perspectivePreserved())
+        return fail("Opening Cover changed the visible zoom or center");
+    if (coverBar->height() != penOptionsHeight)
+        return fail("Cover and Pen sub-toolbars have different heights");
     cover->click();
     if (!coverBar->isHidden() || cover->isChecked())
         return fail("Clicking Cover again did not close the sub-toolbar");
+    board->zoomRestore();
     pen->click();QApplication::processEvents();
     if(!board->selectedDocument()||pages->count()!=board->selectedDocument()->pageCount())return fail("Paper page list does not match the lesson");
     const int beforePages=board->selectedDocument()->pageCount();
@@ -674,18 +715,43 @@ bool checkPaperInk(QString *error)
     if(board->activeSceneIndex()!=0||board->activeScene()==lastScene)return fail("Paper page thumbnail did not load the selected page");
     pen->click();QApplication::processEvents();
     const auto path=QFileInfo(qEnvironmentVariable("TEACHING_SMOKE_REPORT")).dir().filePath("paper-ink-window.png");window->grab().save(path);
-    const auto previousZoom=settings->value("Teaching/Bottom/actionZoomIn",false);settings->setValue("Teaching/Bottom/actionZoomIn",true);paper->rebuild();QApplication::processEvents();
-    auto zoomButton=dock->findChild<QToolButton*>("paper-actionZoomIn");if(!zoomButton||dock->findChild<QToolButton*>("paper-actionZoomOut"))return fail("Zoom is not a single configurable button");
-    settings->setValue("Teaching/ZoomOutTool",false);window->actionZoomIn->trigger();
-    QMouseEvent zoomDouble(QEvent::MouseButtonDblClick,QPointF(zoomButton->rect().center()),Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
-    QMouseEvent zoomRelease(QEvent::MouseButtonRelease,QPointF(zoomButton->rect().center()),Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
-    QApplication::sendEvent(zoomButton,&zoomDouble);QApplication::sendEvent(zoomButton,&zoomRelease);
-    if(!settings->value("Teaching/ZoomOutTool").toBool()||!window->actionZoomOut->isChecked()||zoomButton->text()!=QObject::tr("Zoom −"))return fail("Zoom double-click did not select zoom out");
-    zoomButton->click();if(zoomButton->isChecked()||UBDrawingController::drawingController()->stylusTool()!=UBStylusTool::Selector)return fail("Deselecting Zoom left its native tool active");
-    zoomButton->click();if(!window->actionZoomOut->isChecked()||!zoomButton->isChecked())return fail("Reselecting Zoom forgot the chosen direction");
-    QApplication::sendEvent(zoomButton,&zoomDouble);QApplication::sendEvent(zoomButton,&zoomRelease);
-    if(settings->value("Teaching/ZoomOutTool").toBool()||!window->actionZoomIn->isChecked())return fail("Zoom double-click did not return to zoom in");
-    settings->setValue("Teaching/Bottom/actionZoomIn",previousZoom);paper->rebuild();window->actionPen->trigger();
+    const auto previousZoomIn = settings->value("Teaching/Bottom/actionZoomIn", false);
+    const auto previousZoomOut = settings->value("Teaching/Bottom/actionZoomOut", false);
+    settings->setValue("Teaching/Bottom/actionZoomIn", true);
+    settings->setValue("Teaching/Bottom/actionZoomOut", true);
+    paper->rebuild();
+    QApplication::processEvents();
+    auto zoomIn = dock->findChild<QToolButton*>("paper-actionZoomIn");
+    auto zoomOut = dock->findChild<QToolButton*>("paper-actionZoomOut");
+    if (!zoomIn || !zoomOut || zoomIn->text() != QObject::tr("Zoom In") || zoomOut->text() != QObject::tr("Zoom Out"))
+        return fail("Zoom In and Zoom Out are not separate configurable buttons");
+    zoomIn->click();
+    if (!zoomIn->isChecked() || zoomOut->isChecked() || dc->stylusTool() != UBStylusTool::ZoomIn)
+        return fail("Zoom In did not select its own tool");
+    const auto zoomPosition = zoomIn->rect().center();
+    QMouseEvent zoomDouble(QEvent::MouseButtonDblClick,zoomPosition,Qt::LeftButton,Qt::LeftButton,Qt::NoModifier);
+    QMouseEvent zoomRelease(QEvent::MouseButtonRelease,zoomPosition,Qt::LeftButton,Qt::NoButton,Qt::NoModifier);
+    QApplication::sendEvent(zoomIn, &zoomDouble);
+    QApplication::sendEvent(zoomIn, &zoomRelease);
+    if (zoomOut->isChecked() || dc->stylusTool() == UBStylusTool::ZoomOut)
+        return fail("Double-clicking Zoom In still switches direction");
+    window->actionZoomIn->trigger();
+    canvasClick(viewport->rect().center());
+    const auto zoomed = board->currentZoom();
+    zoomOut->click();
+    if (!zoomOut->isChecked() || zoomIn->isChecked() || dc->stylusTool() != UBStylusTool::ZoomOut)
+        return fail("Zoom Out did not select its own tool");
+    canvasClick(viewport->rect().center());
+    if (board->currentZoom() >= zoomed)
+        return fail("Zoom Out did not zoom the lesson out");
+    zoomOut->click();
+    if (zoomOut->isChecked() || dc->stylusTool() != UBStylusTool::Selector)
+        return fail("Clicking the active Zoom Out button did not return to Select");
+    board->zoomRestore();
+    settings->setValue("Teaching/Bottom/actionZoomIn", previousZoomIn);
+    settings->setValue("Teaching/Bottom/actionZoomOut", previousZoomOut);
+    paper->rebuild();
+    window->actionPen->trigger();
     const auto handVisibility=settings->value("Teaching/Bottom/actionHand"),handOrder=settings->value("Teaching/BottomOrder");
     auto orderWithHand=handOrder.toStringList();if(orderWithHand.isEmpty())orderWithHand=UBPaperInk::defaultTools();
     if(!orderWithHand.contains("actionHand"))orderWithHand<<"actionHand";
@@ -697,7 +763,7 @@ bool checkPaperInk(QString *error)
     QTimer::singleShot(0,window,[&]{auto dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());auto preview=dialog?dialog->findChild<QListWidget*>("workspaceToolbarPreview"):nullptr;
         if(preview&&preview->count()){
             QSet<QString> availableIds;for(auto list:dialog->findChildren<QListWidget*>())for(int i=0;i<list->count();++i)availableIds.insert(list->item(i)->data(Qt::UserRole).toString());
-            for(const auto &id:{"actionPlay","actionCapture","actionVirtualKeyboard","actionSnap"})if(!availableIds.contains(id)){dialog->reject();return;}
+            for(const auto &id:{"actionPlay","actionCapture","actionVirtualKeyboard","actionSnap","actionZoomOut"})if(!availableIds.contains(id)){dialog->reject();return;}
             if(dialog->findChild<QPushButton*>("workspaceRemove")->text()!=QObject::tr("Remove from toolbar")){dialog->reject();return;}
             preview->item(0)->setSelected(true);dialog->findChild<QPushButton*>("workspaceRemove")->click();cancelled=true;dialog->grab().save(QFileInfo(qEnvironmentVariable("TEACHING_SMOKE_REPORT")).dir().filePath("workspace-customize-window.png"));}if(dialog)dialog->reject();});
     window->findChild<QAction*>("actionTeachingCustomize")->trigger();if(!cancelled||settings->value("Teaching/BottomOrder")!=savedOrder)return fail("Cancel changed the saved workspace arrangement");

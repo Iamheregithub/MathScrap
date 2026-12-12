@@ -28,6 +28,7 @@
 
 
 #include "UBBoardController.h"
+#include "UBPaperInk.h"
 #include "core/UBInputActivity.h"
 #include "UBTeachingTools.h"
 #include "domain/UBSelectionColorUndoCommand.h"
@@ -226,7 +227,7 @@ void UBBoardController::setupViews()
     mControlContainer->setObjectName("ubBoardControlContainer");
     mMainWindow->addBoardWidget(mControlContainer);
 
-    connect(mControlView, SIGNAL(resized(QResizeEvent*)), this, SLOT(boardViewResized(QResizeEvent*)));
+    connect(mControlView, &UBBoardView::resized, this, &UBBoardController::boardViewResized);
 
     // TODO UB 4.x Optimization do we have to create the display view even if their is
     // only 1 screen
@@ -1123,6 +1124,7 @@ void UBBoardController::zoom(const qreal ratio, QPointF scenePoint)
     const auto shiftFactor = (1 - usedRatio) / usedRatio;
     mControlView->scale(usedRatio, usedRatio);
     mControlView->translate(scenePoint.x() * shiftFactor, scenePoint.y() * shiftFactor);
+    persistViewPositionOnCurrentScene();
 
     emit zoomChanged(currentZoom);
     UBApplication::applicationController->adjustDisplayView();
@@ -1136,6 +1138,7 @@ void UBBoardController::handScroll(qreal dx, qreal dy)
 {
     qreal antiScaleRatio = 1/(mSystemScaleFactor * currentZoom());
     mControlView->translate(dx*antiScaleRatio, dy*antiScaleRatio);
+    persistViewPositionOnCurrentScene();
 
     UBApplication::applicationController->adjustDisplayView();
 
@@ -1947,9 +1950,10 @@ void UBBoardController::changeBackground(bool isDark, UBPageBackground pageBackg
     }
 }
 
-void UBBoardController::boardViewResized(QResizeEvent* event)
+void UBBoardController::boardViewResized(QResizeEvent *event, const QPointF &previousCenter)
 {
-    Q_UNUSED(event);
+    const bool preserveCenter = mActiveScene && mControlView->scene() == mActiveScene
+        && event->oldSize().isValid();
 
     int innerMargin = UBSettings::boardMargin;
     int userHeight = mControlContainer->height() - (2 * innerMargin);
@@ -1963,11 +1967,14 @@ void UBBoardController::boardViewResized(QResizeEvent* event)
 
     updateSystemScaleFactor();
 
-    mControlView->centerOn(0,0);
+    // QGraphicsView uses scene coordinates here. Centering on the scene
+    // origin cancels the visible pan even when the zoom transform remembers it.
+    mControlView->centerOn(preserveCenter ? previousCenter : QPointF());
+    if (preserveCenter)
+        persistViewPositionOnCurrentScene();
 
     if (mDisplayView && UBApplication::displayManager->hasDisplay()) {
         UBApplication::applicationController->adjustDisplayView();
-        mDisplayView->centerOn(0,0);
         setBoxing(mDisplayView->geometry());
     }
 
@@ -2255,7 +2262,10 @@ void UBBoardController::updateSystemScaleFactor()
       //  if(pageNominalSize == sizesMap.value(DocumentSizeRatio::Ratio16_9) || pageNominalSize == sizesMap.value(DocumentSizeRatio::Ratio4_3))
         {
             qreal hFactor = ((qreal)controlView()->size().width()) / ((qreal)pageNominalSize.width());
-            qreal vFactor = ((qreal)controlView()->size().height()) / ((qreal)pageNominalSize.height());
+            // Context controls take space above the canvas without changing the lesson's zoom.
+            const auto paper = mMainWindow->findChild<UBPaperInk*>();
+            const int optionsHeight = paper ? paper->optionsHeight() : 0;
+            const qreal vFactor = qreal(controlView()->height() + optionsHeight) / pageNominalSize.height();
 
             newScaleFactor = qMin(hFactor, vFactor);
         }
