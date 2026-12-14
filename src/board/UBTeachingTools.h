@@ -16,11 +16,22 @@ class UBGraphicsSvgItem;
 class QToolBar;
 class QComboBox;
 class QSpinBox;
-class QLabel;
+class QBoxLayout;
 class QToolButton;
 class QGraphicsPathItem;
 class QGraphicsScene;
 class QRectF;
+class UBGraphExport : public QObject
+{
+    Q_OBJECT
+public:
+    explicit UBGraphExport(QWebEngineView *view);
+    Q_INVOKABLE QString transfer(const QString &name, const QString &encoded, bool copy);
+private:
+    QWebEngineView *mView;
+    bool mSaving = false;
+};
+
 class UBTeachingTools : public QObject
 {
 public:
@@ -42,6 +53,7 @@ private:
     void armShape(int type);
     void finishShapeTool();
     void updateShapeControls();
+    void layoutShapeToolbar();
     QByteArray shapeSvg(const QRectF &rect) const;
     QToolBar *mShapeBar = nullptr;
     QAction *mShapes = nullptr;
@@ -49,7 +61,7 @@ private:
     QComboBox *mShapeWidth = nullptr;
     QSpinBox *mPolygonSides = nullptr;
     QWidget *mPolygonControls = nullptr;
-    QLabel *mShapeHint = nullptr;
+    QBoxLayout *mShapeLayout = nullptr;
     QToolButton *mBorderButton = nullptr;
     QToolButton *mFillButton = nullptr;
     QColor mShapeBorder = Qt::black;

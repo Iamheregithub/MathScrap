@@ -25,6 +25,7 @@
  */
 
 
+#include "board/UBPaperInk.h"
 #include "UBDocumentController.h"
 
 #include <QtCore>
@@ -540,28 +541,28 @@ QVariant UBDocumentTreeModel::data(const QModelIndex &index, int role) const
 
             if (isBrokenDocumentNode)
             {
-                return QIcon(":images/toolbar/warning.png");
+                return UBPaperInk::toolIcon("documentWarning");
             }
 
             if (mCurrentNode && mCurrentNode == dataNode)
             {
-                return QIcon(":images/currentDocument.png");
+                return UBPaperInk::toolIcon("documentCurrent");
             }
 
             if (index == trashIndex())
             {
-                return QIcon(":images/trash.png");
+                return UBPaperInk::toolIcon("actionDelete");
             }
 
             if (isConstant(index))
             {
-                return QIcon(":images/libpalette/ApplicationsCategory.svg");
+                return UBPaperInk::toolIcon("documentLibrary");
             }
 
             switch (static_cast<int>(dataNode->nodeType()))
             {
                 case UBDocumentTreeNode::Catalog :
-                    return QIcon(":images/folder.png");
+                    return UBPaperInk::toolIcon("documentFolder");
 
                 case UBDocumentTreeNode::Document :
                 {
@@ -569,18 +570,18 @@ QVariant UBDocumentTreeModel::data(const QModelIndex &index, int role) const
 
                     if (proxy && proxy->isInFavoriteList())
                     {
-                        return QIcon(":images/libpalette/miniFavorite.png");
+                        return UBPaperInk::toolIcon("actionAddDocumentToFavorites");
                     }
 
                     const auto version = QVersionNumber::fromString(proxy->metaData(UBSettings::documentVersion).toString());
 
                     if (version <= QVersionNumber::fromString(UBSettings::currentFileVersion))
                     {
-                        return QIcon(":images/toolbar/board.png");
+                        return UBPaperInk::toolIcon("lesson");
                     }
                     else
                     {
-                        return QIcon(":images/toolbar/warning.png");
+                        return UBPaperInk::toolIcon("documentWarning");
                     }
                 }
             }
@@ -2236,6 +2237,12 @@ void UBDocumentController::setupViews()
         mDocumentUI = new Ui::documents();
 
         mDocumentUI->setupUi(mDocumentWidget);
+        auto orderButton = mDocumentUI->sortOrder;
+        auto updateSortIcon = [orderButton](bool descending) {
+            orderButton->setIcon(UBPaperInk::toolIcon(descending ? "sortDescending" : "sortAscending"));
+        };
+        connect(orderButton, &QToolButton::toggled, orderButton, updateSortIcon);
+        updateSortIcon(orderButton->isChecked());
         // The Documents workspace uses the same Paper & Ink surfaces as the lesson.
         // Keep all existing actions, sorting, tree drag/drop and thumbnail behaviour.
         mDocumentWidget->setObjectName("paperDocumentsWorkspace");
@@ -2265,6 +2272,12 @@ void UBDocumentController::setupViews()
             "QToolButton:pressed,QToolButton:checked{background:#dceae4;border-color:#77a99a;}"
         );
         mMainWindow->documentToolBar->setIconSize(QSize(25,25));
+        for (auto action : {mMainWindow->actionNewDocument, mMainWindow->actionNewFolder,
+                            mMainWindow->actionImport, mMainWindow->actionExport, mMainWindow->actionRename,
+                            mMainWindow->actionAddDocumentToFavorites, mMainWindow->actionDuplicate,
+                            mMainWindow->actionDelete, mMainWindow->actionOpen,
+                            mMainWindow->actionAddToWorkingDocument, mMainWindow->actionDocumentAdd})
+            action->setIcon(UBPaperInk::toolIcon(action->objectName()));
         mMainWindow->actionNewDocument->setText(tr("New lesson"));
         mMainWindow->actionOpen->setText(tr("Open lesson"));
         mMainWindow->documentToolBar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
@@ -3837,81 +3850,14 @@ void UBDocumentController::updateActions()
     DeletionType deletionForSelection = deletionTypeForSelection(mSelectionType, selectedIndex, docModel);
     mMainWindow->actionDelete->setEnabled(deletionForSelection != NoDeletion);
 
-    switch (static_cast<int>(deletionForSelection)) {
-    case MoveToTrash :
-        mMainWindow->actionDelete->setText(tr("Trash"));
-        mMainWindow->actionDelete->setToolTip(tr("Trash"));
-        if (mSelectionType == Folder)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-folder.png"));
-        }
-        else if (mSelectionType == Document)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-document.png"));
-        }
-        else if (mSelectionType == Page)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-document-page.png"));
-        }
-        else
-        {//can happen ?
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash.png"));
-        }
-        break;
-    case DeletePage :
-        mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-document-page.png"));
-        mMainWindow->actionDelete->setText(tr("Trash"));
-        mMainWindow->actionDelete->setToolTip(tr("Trash"));
-        break;
-    case CompleteDelete :
-        mMainWindow->actionDelete->setText(tr("Delete"));
-        mMainWindow->actionDelete->setToolTip(tr("Delete"));
-        if (mSelectionType == Folder)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-delete-folder.png"));
-        }
-        else
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-delete-document.png"));
-        }
-        break;
-    case EmptyFolder :
-        if (firstSelectedTreeIndex() == docModel->myDocumentsIndex())
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-my-documents.png"));
-            mMainWindow->actionDelete->setText(tr("Empty"));
-            mMainWindow->actionDelete->setToolTip(tr("Empty"));
-        }
-        else
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-folder.png"));
-            mMainWindow->actionDelete->setText(tr("Delete"));
-            mMainWindow->actionDelete->setToolTip(tr("Delete"));
-        }
-        break;
-    case EmptyTrash :
-        mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-empty.png"));
-        mMainWindow->actionDelete->setText(tr("Empty"));
-        mMainWindow->actionDelete->setToolTip(tr("Empty"));
-        break;
-    case NoDeletion :
-    default:
-        mMainWindow->actionDelete->setText(tr("Trash"));
-        mMainWindow->actionDelete->setToolTip(tr("Trash"));
-        if (mSelectionType == Folder)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-delete-folder.png"));
-        }
-        else if (mSelectionType == Document)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-delete-document.png"));
-        }
-        else if (mSelectionType == Page)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-document-page.png"));
-        }
-        break;
-    }
+    QString caption = tr("Trash");
+    if (deletionForSelection == CompleteDelete || deletionForSelection == EmptyFolder)
+        caption = tr("Delete");
+    if (deletionForSelection == EmptyTrash ||
+        (deletionForSelection == EmptyFolder && firstSelectedTreeIndex() == docModel->myDocumentsIndex()))
+        caption = tr("Empty");
+    mMainWindow->actionDelete->setText(caption);
+    mMainWindow->actionDelete->setToolTip(caption);
 
     mMainWindow->actionDocumentAdd->setEnabled((docSelected || pageSelected) && !trashSelected);
     mMainWindow->actionImport->setEnabled(!trashSelected);

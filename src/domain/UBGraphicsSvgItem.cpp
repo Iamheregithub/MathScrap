@@ -43,6 +43,7 @@
 
 #include "UBGraphicsScene.h"
 #include "UBGraphicsItemDelegate.h"
+#include "UBGraphicsDelegateFrame.h"
 #include "UBGraphicsPixmapItem.h"
 
 #include "core/UBApplication.h"
@@ -217,7 +218,7 @@ void UBGraphicsSvgItem::paint(QPainter *painter, const QStyleOptionGraphicsItem 
     } else QGraphicsSvgItem::paint(painter, &styleOption, widget);
     if(isTeachingShape()||isLessonCover()||mFileData.contains("mathscrap-formula")) {
         // A light outline conveys selection without obscuring the diagram.
-        if(isSelected()) {painter->save();QPen pen(QColor("#147d92"),1,Qt::DashLine);pen.setCosmetic(true);painter->setPen(pen);painter->setBrush(Qt::NoBrush);painter->drawRect(boundingRect().adjusted(1,1,-1,-1));painter->restore();}
+        if(isSelected() && (!Delegate()->frame() || !Delegate()->frame()->isVisible())) {painter->save();QPen pen(QColor("#19796e"),1,Qt::DashLine);pen.setCosmetic(true);painter->setPen(pen);painter->setBrush(Qt::NoBrush);painter->drawRect(boundingRect().adjusted(1,1,-1,-1));painter->restore();}
     } else Delegate()->postpaint(painter, option, widget);
 }
 
@@ -374,7 +375,7 @@ class TeachingVertexHandle : public QGraphicsEllipseItem {
 public:
     TeachingVertexHandle(UBGraphicsSvgItem *item, int index)
         : QGraphicsEllipseItem(-6,-6,12,12,item), mItem(item), mIndex(index) {
-        setBrush(QColor("#ffffff")); setPen(QPen(QColor("#147d92"),2));
+        setBrush(QColor("#ffffff")); setPen(QPen(QColor("#19796e"),2));
         setFlag(QGraphicsItem::ItemIgnoresTransformations);
         setAcceptedMouseButtons(Qt::LeftButton);
         setCursor(Qt::SizeAllCursor);
@@ -519,31 +520,14 @@ void UBGraphicsSvgItem::refreshCoverControls(){
         const int margin=grip?14:26;
         p.setX(qBound(double(vp.left()+26),p.x(),double(qMax(vp.left()+26,vp.right()-26))));
         p.setY(qBound(double(vp.top()+margin),p.y(),double(qMax(vp.top()+margin,vp.bottom()-margin))));
-        const QSizeF half=grip?QSizeF(24,12):QSizeF(24,24);
-        // Floating pen/tool trays are QWidget overlays above the canvas. Keep
-        // the interactive targets out from underneath them, especially at the
-        // bottom of a fully pulled-down shade.
-        for(int pass=0;pass<3;++pass)for(auto panel:view->findChildren<QWidget*>()){
-            if(!panel->isVisible()||!QStringList{"paperDock","paperPenPanel","lessonCoverToolbar","lessonShapeToolbar","paperPages"}.contains(panel->objectName()))continue;
-            const QRectF blocked(QPointF(view->viewport()->mapFromGlobal(panel->mapToGlobal(QPoint(0,0)))),QSizeF(panel->size()));
-            if(!QRectF(p-QPointF(half.width(),half.height()),QSizeF(2*half.width(),2*half.height())).intersects(blocked))continue;
-            if(panel->objectName()=="paperPages")p.setX(qMin(double(vp.right()-26),blocked.right()+half.width()+4));
-            else{
-                const double above=blocked.top()-half.height()-4;
-                p.setY(above>=vp.top()+margin?above:qMin(double(vp.bottom()-margin),blocked.bottom()+half.height()+4));
-            }
-        }
         if(!grip){
             const auto other=coverControlRect("grip").adjusted(-4,-4,4,4);
             if(QRectF(p-QPointF(24,24),QSizeF(48,48)).intersects(other)){
                 const QList<QPointF> choices={QPointF(other.left()-28,p.y()),QPointF(other.right()+28,p.y()),QPointF(p.x(),other.top()-28),QPointF(p.x(),other.bottom()+28)};
                 for(const auto &candidate:choices){
                     const QRectF target(candidate-QPointF(24,24),QSizeF(48,48));if(!QRectF(vp).contains(target)||target.intersects(other))continue;
-                    bool blocked=false;
-                    for(auto panel:view->findChildren<QWidget*>())if(panel->isVisible()&&QStringList{"paperDock","paperPenPanel","lessonCoverToolbar","lessonShapeToolbar","paperPages"}.contains(panel->objectName())){
-                        const QRectF area(QPointF(view->viewport()->mapFromGlobal(panel->mapToGlobal(QPoint(0,0)))),QSizeF(panel->size()));if(target.intersects(area)){blocked=true;break;}
-                    }
-                    if(!blocked){p=candidate;break;}
+                    p = candidate;
+                    break;
                 }
             }
         }
@@ -605,7 +589,6 @@ void UBGraphicsSvgItem::fitFormulaInView()
     if(!view||view->scene()!=scene())return;
     auto viewport=view->viewport();QRectF safe=viewport->rect().adjusted(16,16,-16,-16);
     if(auto pages=view->findChild<QWidget*>("paperPages"))if(pages->isVisible())safe.setLeft(pages->mapTo(viewport,QPoint(pages->width(),0)).x()+16);
-    if(auto dock=view->findChild<QWidget*>("paperDock"))if(dock->isVisible())safe.setBottom(dock->mapTo(viewport,QPoint(0,0)).y()-16);
     if(safe.width()<160||safe.height()<160)return;
     auto bounds=view->viewportTransform().mapRect(sceneBoundingRect());
     if(bounds.isEmpty())return;

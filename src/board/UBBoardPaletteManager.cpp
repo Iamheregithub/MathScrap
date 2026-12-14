@@ -42,7 +42,6 @@
 #include "gui/UBStylusPalette.h"
 #include "gui/UBKeyboardPalette.h"
 #include "gui/UBToolWidget.h"
-#include "gui/UBZoomPalette.h"
 #include "gui/UBWebToolsPalette.h"
 #include "gui/UBActionPalette.h"
 #include "gui/UBBackgroundPalette.h"
@@ -83,7 +82,6 @@ UBBoardPaletteManager::UBBoardPaletteManager(QWidget* container, UBBoardControll
     , mContainer(container)
     , mBoardControler(pBoardController)
     , mStylusPalette(0)
-    , mZoomPalette(0)
     , mTipPalette(0)
     , mLeftPalette(NULL)
     , mRightPalette(NULL)
@@ -239,10 +237,6 @@ void UBBoardPaletteManager::setupPalettes()
     mStylusPalette = new UBStylusPalette(mContainer, UBSettings::settings()->appToolBarOrientationVertical->get().toBool() ? Qt::Vertical : Qt::Horizontal);
     connect(mStylusPalette, SIGNAL(stylusToolDoubleClicked(int)), UBApplication::boardController, SLOT(stylusToolDoubleClicked(int)));
     mStylusPalette->show(); // always show stylus palette at startup
-
-    mZoomPalette = new UBZoomPalette(mContainer);
-
-    mStylusPalette->stackUnder(mZoomPalette);
 
     mTipPalette = new UBStartupHintsPalette(mContainer);
     QList<QAction*> backgroundsActions;
@@ -523,14 +517,6 @@ void UBBoardPaletteManager::containerResized()
         mStylusPalette->initPosition();
     }
 
-    if(mZoomPalette)
-    {
-        mZoomPalette->move(userLeft + userWidth - mZoomPalette->width()
-                , userTop + userHeight /*- mPageNumberPalette->height()*/ - innerMargin - mZoomPalette->height());
-        mZoomPalette->adjustSizeAndPosition();
-        mZoomPalette->refreshPalette();
-    }
-
     if (isFirstResized && mKeyboardPalette && mKeyboardPalette->parent() == UBApplication::boardController->controlContainer())
     {
         isFirstResized = false;
@@ -579,9 +565,6 @@ void UBBoardPaletteManager::activeSceneChanged()
     {
         mpPageNavigWidget->setPageNumber(UBDocumentContainer::pageFromSceneIndex(pageIndex), activeScene->document()->pageCount());
     }
-
-    if (mZoomPalette)
-        connect(mZoomPalette, SIGNAL(mouseEntered()), activeScene.get(), SLOT(hideTool()));
 
     if (mBackgroundsPalette) {
         connect(mBackgroundsPalette, SIGNAL(mouseEntered()), activeScene.get(), SLOT(hideTool()));

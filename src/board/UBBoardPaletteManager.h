@@ -44,7 +44,6 @@ class UBWebToolsPalette;
 class UBStylusPalette;
 class UBClockPalette;
 class UBPageNumberPalette;
-class UBZoomPalette;
 class UBActionPalette;
 class UBBackgroundPalette;
 class UBBoardController;
@@ -108,7 +107,6 @@ class UBBoardPaletteManager : public QObject
 
         UBStylusPalette *mStylusPalette;
 
-        UBZoomPalette *mZoomPalette;
 	UBStartupHintsPalette* mTipPalette;
         /** The left dock palette */
         UBLeftPalette* mLeftPalette;

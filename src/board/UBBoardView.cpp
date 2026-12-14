@@ -227,7 +227,6 @@ void UBBoardView::keyPressEvent (QKeyEvent *event)
             case Qt::Key_Down:
             case Qt::Key_PageDown:
             case Qt::Key_Right:
-            case Qt::Key_Space:
             {
                 mController->nextScene ();
                 break;
@@ -1357,7 +1356,15 @@ void UBBoardView::mouseMoveEvent (QMouseEvent *event)
 
             //          QTime startTime = QTime::currentTime();
             //          QTime testTime = QTime::currentTime();
-            QList<QGraphicsItem *> rubberItems = items(bandRect);
+            QList<QGraphicsItem *> rubberItems;
+            for (auto item : items(bandRect)) {
+                if (auto polygon = dynamic_cast<UBGraphicsPolygonItem*>(item))
+                    if (polygon->strokesGroup()) item = polygon->strokesGroup();
+                // Select whole strokes/objects only when the full geometry is enclosed.
+                const QRect bounds = mapFromScene(item->mapToScene(item->boundingRect())).boundingRect();
+                if (bandRect.contains(bounds) && !rubberItems.contains(item))
+                    rubberItems.append(item);
+            }
             //          qDebug() << "==================";
             //          qDebug() << "| ====rubber items" << testTime.msecsTo(QTime::currentTime());
             //          testTime = QTime::currentTime();
@@ -1372,7 +1379,7 @@ void UBBoardView::mouseMoveEvent (QMouseEvent *event)
 
             int counter = 0;
             if (currentTool == UBStylusTool::Selector) {
-                foreach (QGraphicsItem *item, items(bandRect)) {
+                foreach (QGraphicsItem *item, rubberItems) {
 
                     if(item->type() == UBGraphicsItemType::PolygonItemType && item->parentItem())
                         item = item->parentItem();
@@ -1927,9 +1934,10 @@ void UBBoardView::resizeEvent (QResizeEvent * event)
     const qreal maxHeight = height () * 10;
 
     setSceneRect (-(maxWidth / 2), -(maxHeight / 2), maxWidth, maxHeight);
-    centerOn (0, 0);
+    if (!bIsControl || !event->oldSize().isValid())
+        centerOn(0, 0);
 
-    emit resized (event);
+    emit resized(event);
 }
 
 void UBBoardView::paintEvent(QPaintEvent *event)

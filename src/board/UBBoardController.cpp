@@ -28,8 +28,10 @@
 
 
 #include "UBBoardController.h"
+#include "UBPaperInk.h"
 #include "core/UBInputActivity.h"
 #include "UBTeachingTools.h"
+#include "domain/UBSelectionColorUndoCommand.h"
 
 #include <QtWidgets>
 
@@ -1122,6 +1124,7 @@ void UBBoardController::zoom(const qreal ratio, QPointF scenePoint)
     const auto shiftFactor = (1 - usedRatio) / usedRatio;
     mControlView->scale(usedRatio, usedRatio);
     mControlView->translate(scenePoint.x() * shiftFactor, scenePoint.y() * shiftFactor);
+    persistViewPositionOnCurrentScene();
 
     emit zoomChanged(currentZoom);
     UBApplication::applicationController->adjustDisplayView();
@@ -1135,6 +1138,7 @@ void UBBoardController::handScroll(qreal dx, qreal dy)
 {
     qreal antiScaleRatio = 1/(mSystemScaleFactor * currentZoom());
     mControlView->translate(dx*antiScaleRatio, dy*antiScaleRatio);
+    persistViewPositionOnCurrentScene();
 
     UBApplication::applicationController->adjustDisplayView();
 
@@ -1147,12 +1151,16 @@ void UBBoardController::persistViewPositionOnCurrentScene() const
     {
         // calculate center from transformation
         const QPointF viewRelativeCenter = mControlView->transform().inverted().map(QPointF{0, 0});
+        const auto viewport = mControlView->viewport()->size();
+        const QPointF viewportCenter(viewport.width() / 2.0, viewport.height() / 2.0);
+        const QPointF visibleCenter = mControlView->viewportTransform().inverted().map(viewportCenter);
         UBGraphicsScene::SceneViewState viewState
         {
             mControlView->transform().m11() / mSystemScaleFactor,
             mControlView->horizontalScrollBar()->value(),
             mControlView->verticalScrollBar()->value(),
-            viewRelativeCenter
+            viewRelativeCenter,
+            visibleCenter
         };
 
         mActiveScene->setViewState(viewState);
@@ -1388,6 +1396,9 @@ UBItem *UBBoardController::downloadFinished(bool pSuccess, QUrl sourceUrl, QUrl 
             widgetUrl = expandWidgetToTempDir(pData, "wdgt");
         }
 
+        if (!widgetUrl.isValid())
+            return nullptr;
+
         UBGraphicsWidgetItem* appleWidgetItem = mActiveScene->addAppleWidget(widgetUrl, pPos);
 
         appleWidgetItem->setSourceUrl(sourceUrl);
@@ -1413,7 +1424,12 @@ UBItem *UBBoardController::downloadFinished(bool pSuccess, QUrl sourceUrl, QUrl 
             widgetUrl = expandWidgetToTempDir(pData);
         }
 
+        if (!widgetUrl.isValid())
+            return nullptr;
+
         UBGraphicsWidgetItem *w3cWidgetItem = addW3cWidget(widgetUrl, pPos);
+        if (!w3cWidgetItem)
+            return nullptr;
 
         if (isBackground)
         {
@@ -1938,9 +1954,10 @@ void UBBoardController::changeBackground(bool isDark, UBPageBackground pageBackg
     }
 }
 
-void UBBoardController::boardViewResized(QResizeEvent* event)
+void UBBoardController::boardViewResized(QResizeEvent *event)
 {
-    Q_UNUSED(event);
+    const bool preserveCenter = mActiveScene && mControlView->scene() == mActiveScene
+        && event->oldSize().isValid();
 
     int innerMargin = UBSettings::boardMargin;
     int userHeight = mControlContainer->height() - (2 * innerMargin);
@@ -1952,13 +1969,15 @@ void UBBoardController::boardViewResized(QResizeEvent* event)
                 mControlView->horizontalScrollBar()->value(),
                 mControlView->verticalScrollBar()->value());
 
-    updateSystemScaleFactor();
-
-    mControlView->centerOn(0,0);
+    // Opening an options row resizes the viewport while the window stays the same.
+    // Keep the live magnification and use the center saved by zoom and Hand.
+    if (!preserveCenter || mMainWindow->size() != mViewFitWindowSize)
+        updateSystemScaleFactor();
+    if (preserveCenter)
+        mControlView->centerOn(mActiveScene->viewState().visibleCenter);
 
     if (mDisplayView && UBApplication::displayManager->hasDisplay()) {
         UBApplication::applicationController->adjustDisplayView();
-        mDisplayView->centerOn(0,0);
         setBoxing(mDisplayView->geometry());
     }
 
@@ -2157,14 +2176,15 @@ void UBBoardController::setColorIndex(int pColorIndex)
         mPenColorOnDarkBackground = UBSettings::settings()->penColors(true).at(pColorIndex);
         mPenColorOnLightBackground = UBSettings::settings()->penColors(false).at(pColorIndex);
 
-        if (UBDrawingController::drawingController()->stylusTool() == UBStylusTool::Selector)
+        if (UBDrawingController::drawingController()->stylusTool() == UBStylusTool::Selector && mActiveScene)
         {
-            // If we are in mode board, then do that
-            if(UBApplication::applicationController->displayMode() == UBApplicationController::Board)
-            {
-                UBDrawingController::drawingController()->setStylusTool(UBStylusTool::Pen);
-                mMainWindow->actionPen->setChecked(true);
-            }
+            auto command = new UBSelectionColorUndoCommand(mActiveScene,
+                mPenColorOnLightBackground, mPenColorOnDarkBackground);
+            if (command->hasChanges()) {
+                if (mActiveScene->isURStackIsEnabled() && UBApplication::undoStack)
+                    UBApplication::undoStack->push(command);
+                else { command->redo(); delete command; }
+            } else delete command;
         }
 
         emit penColorChanged();
@@ -2236,6 +2256,7 @@ void UBBoardController::persistCurrentScene(bool isAnAutomaticBackup, bool force
 
 void UBBoardController::updateSystemScaleFactor()
 {
+    mViewFitWindowSize = mMainWindow->size();
     if (mActiveScene)
     {
         qreal newScaleFactor = 1.0;
@@ -2245,7 +2266,10 @@ void UBBoardController::updateSystemScaleFactor()
       //  if(pageNominalSize == sizesMap.value(DocumentSizeRatio::Ratio16_9) || pageNominalSize == sizesMap.value(DocumentSizeRatio::Ratio4_3))
         {
             qreal hFactor = ((qreal)controlView()->size().width()) / ((qreal)pageNominalSize.width());
-            qreal vFactor = ((qreal)controlView()->size().height()) / ((qreal)pageNominalSize.height());
+            // Context controls take space above the canvas without changing the lesson's zoom.
+            const auto paper = mMainWindow->findChild<UBPaperInk*>();
+            const int optionsHeight = paper ? paper->optionsHeight() : 0;
+            const qreal vFactor = qreal(controlView()->height() + optionsHeight) / pageNominalSize.height();
 
             newScaleFactor = qMin(hFactor, vFactor);
         }
@@ -2360,24 +2384,24 @@ void UBBoardController::stylusToolChanged(int tool)
 
 QUrl UBBoardController::expandWidgetToTempDir(const QByteArray& pZipedData, const QString& ext)
 {
-    QUrl widgetUrl;
     QTemporaryFile tmp;
+    if (!tmp.open() || tmp.write(pZipedData) != pZipedData.size() || !tmp.flush())
+        return {};
+    tmp.close();
 
-    if (tmp.open())
+    const QDir temporary(UBFileSystemUtils::createTempDir());
+    const QString widgetName = QStringLiteral("widget.") + ext;
+    if (!temporary.mkdir(widgetName))
+        return {};
+
+    const QString path = temporary.filePath(widgetName);
+    if (!UBFileSystemUtils::expandZipToDir(tmp, QDir(path)))
     {
-        tmp.write(pZipedData);
-        tmp.flush();
-        tmp.close();
-
-        QString tmpDir = UBFileSystemUtils::createTempDir() + "." + ext;
-
-        if (UBFileSystemUtils::expandZipToDir(tmp, tmpDir))
-        {
-            widgetUrl = QUrl::fromLocalFile(tmpDir);
-        }
+        QDir(path).removeRecursively();
+        return {};
     }
 
-    return widgetUrl;
+    return QUrl::fromLocalFile(path);
 }
 
 

@@ -250,8 +250,8 @@ void UBApplicationController::adjustDisplayView()
         if (recentTransform != tr)
             mDisplayView->setTransform(tr);
 
-        QRect rect = mControlView->rect();
-        mDisplayView->centerOn(mControlView->mapToScene(rect.center()));
+        const auto viewportCenter = mControlView->viewport()->rect().center();
+        mDisplayView->centerOn(mControlView->mapToScene(viewportCenter));
     }
 }
 

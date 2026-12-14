@@ -298,7 +298,7 @@ void UBThumbnail::paint(QPainter* painter, const QStyleOptionGraphicsItem* optio
     if (paperDocuments) {
         painter->setRenderHint(QPainter::Antialiasing);
         const QRectF card=boundingRect().adjusted(3,3,-3,-3);
-        painter->setPen(QPen(isSelected()?QColor("#c69c47"):QColor("#ded8cc"),isSelected()?2:1));
+        painter->setPen(QPen(isSelected()?QColor("#328579"):QColor("#ded8cc"),isSelected()?2:1));
         // The pixmap child stacks behind this item. An opaque card fill here
         // covers the already generated page preview in Documents.
         painter->setBrush(Qt::NoBrush);
