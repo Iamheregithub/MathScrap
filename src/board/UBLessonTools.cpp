@@ -158,7 +158,7 @@ void UBLessonTools::applyTouchMode()
             bar->setProperty("lessonOriginalStyle",bar->styleSheet());bar->setProperty("lessonOriginalIconSize",bar->iconSize());
         }
         bar->setIconSize(touch?QSize(40,40):bar->property("lessonOriginalIconSize").toSize());
-        const bool cover = bar == mCoverBar;
+        const bool cover = bar == mCoverBar || bar->objectName() == "lessonShapeToolbar";
         const QString touchStyle = cover ? QString(" QToolButton {min-width:44px;}")
             : QString(" QToolButton {min-height:48px;min-width:44px;padding:6px;} QComboBox {min-height:40px;}");
         bar->setStyleSheet(bar->property("lessonOriginalStyle").toString() + (touch ? touchStyle : QString()));

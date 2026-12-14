@@ -404,7 +404,7 @@ void UBTeachingTools::customize()
     QDialog dialog(mWindow);dialog.setObjectName("customizeWorkspace");dialog.setWindowTitle(tr("Customize workspace"));
     dialog.resize(820,660);dialog.setMinimumSize(620,560);
     auto layout=new QVBoxLayout(&dialog);layout->setContentsMargins(22,20,22,18);layout->setSpacing(12);
-    auto heading=new QLabel(tr("Make room for the way you teach"));heading->setStyleSheet("font-size:21px;font-weight:600;");layout->addWidget(heading);
+    auto heading=new QLabel(tr("Customize toolbar"));heading->setStyleSheet("font-size:21px;font-weight:600;");layout->addWidget(heading);
     auto tabs=new QTabWidget(&dialog);tabs->setObjectName("workspaceTabs");layout->addWidget(tabs,1);
     auto tools=new QWidget;auto toolLayout=new QVBoxLayout(tools);toolLayout->setSpacing(12);tabs->addTab(tools,tr("Tools"));
     auto hint=new QLabel(tr("Drag tools left or right. Select several to move them together. Add optional tools below, or remove tools you do not use. Their keyboard shortcuts remain available."));hint->setWordWrap(true);toolLayout->addWidget(hint);
@@ -515,9 +515,12 @@ void UBTeachingTools::openGraphDesk()
         auto layout = new QVBoxLayout(mGraphTab);
         layout->setContentsMargins(0,0,0,0);
         auto buttons = new QHBoxLayout;
-        auto insert = new QPushButton(tr("Insert graph onto current lesson page"));
-        auto edit = new QPushButton(tr("Load selected graph for editing"));
-        auto update = new QPushButton(tr("Update loaded graph on lesson"));
+        auto insert = new QPushButton(tr("Insert"));
+        auto edit = new QPushButton(tr("Edit"));
+        auto update = new QPushButton(tr("Update"));
+        insert->setToolTip(tr("Insert on current lesson page"));
+        edit->setToolTip(tr("Edit selected lesson graph"));
+        update->setToolTip(tr("Replace the graph being edited"));
         buttons->addWidget(insert); buttons->addWidget(edit); buttons->addWidget(update);
         connect(update, &QPushButton::clicked, this, [this] { writeGraph(true); });
         layout->addLayout(buttons);
@@ -698,22 +701,38 @@ void UBTeachingTools::applyShapeStyle()
 void UBTeachingTools::layoutShapeToolbar()
 {
     const bool touch = UBSettings::settings()->value("Teaching/TouchFriendly", false).toBool();
-    const int controlHeight = touch ? 48 : 34;
+    const int height = UBPaperInk::optionRowHeight(touch);
     auto panel = mShapeLayout->parentWidget();
-    for (auto button : panel->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly))
-        button->setFixedHeight(controlHeight);
-    mPolygonSides->setFixedHeight(controlHeight);
-
-    const int choicesWidth = mShapeLayout->itemAt(0)->sizeHint().width();
-    const int settingsWidth = mShapeLayout->itemAt(1)->sizeHint().width();
     const auto margins = mShapeBar->layout()->contentsMargins();
-    const bool oneRow = choicesWidth + settingsWidth + mShapeLayout->spacing()
-        + margins.left() + margins.right() <= mWindow->width();
-    mShapeLayout->setDirection(oneRow ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    const int inner = height - margins.top() - margins.bottom();
+    for (auto button : panel->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly))
+        button->setFixedHeight(inner);
+    mPolygonSides->setFixedHeight(inner);
+    panel->setFixedHeight(inner);
+    mShapeBar->setFixedHeight(height);
 
-    const int height = oneRow ? controlHeight : 2 * controlHeight + mShapeLayout->spacing();
-    panel->setFixedHeight(height);
-    mShapeBar->setFixedHeight(height + margins.top() + margins.bottom());
+    // Keep the appearance controls accessible on narrow displays.
+    auto choices = mShapeLayout->itemAt(0)->layout();
+    auto more = panel->findChild<QToolButton*>("shapeOverflow");
+    const int cell = touch ? 44 : 38;
+    const int available = mWindow->width() - margins.left() - margins.right()
+        - mShapeLayout->itemAt(1)->sizeHint().width() - 2 * mShapeLayout->spacing();
+    const int count = choices->count() - 1;
+    const int capacity = qMax(1, available / (cell + choices->spacing()));
+    const int shown = capacity >= count ? count : capacity - 1;
+    more->setFixedWidth(cell);
+    more->setVisible(shown < count);
+    QList<QAction*> hidden;
+    for (int i = 0; i < count; ++i) {
+        auto choice = qobject_cast<QToolButton*>(choices->itemAt(i)->widget());
+        choice->setFixedWidth(cell);
+        choice->setVisible(i < shown);
+        if (i >= shown) hidden.append(choice->defaultAction());
+    }
+    if (more->menu()->actions() != hidden) {
+        more->menu()->clear();
+        more->menu()->addActions(hidden);
+    }
 }
 
 void UBTeachingTools::createShapeToolbar()
@@ -762,9 +781,16 @@ void UBTeachingTools::createShapeToolbar()
         const auto name = names.at(type);
         choice->setToolTip(shortcuts.contains(type) ? name + "\n" + shortcuts.value(type) : name);
         choice->setAccessibleName(name);
-        choice->setIconSize(QSize(24, 22));
+        choice->setIconSize(QSize(34, 28));
         shapes->addWidget(choice);
     }
+    auto more = new QToolButton(panel);
+    more->setObjectName("shapeOverflow");
+    more->setIcon(UBPaperInk::toolIcon("more"));
+    more->setToolTip(tr("More shapes"));
+    more->setMenu(new QMenu(more));
+    more->setPopupMode(QToolButton::InstantPopup);
+    shapes->addWidget(more);
     mShapeType=qBound(0,settings->value("Teaching/ShapeType",0).toInt(),15);if(mShapeType==1)mShapeType=0;if(mShapeType==2)mShapeType=4;if(mShapeType==6||mShapeType==7)mShapeType=9;mShapeChoices[mShapeType]->setChecked(true);
     auto colourButton=[&](const QString &text,bool border) {
         auto button=new QToolButton;button->setText(text);button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);button->setPopupMode(QToolButton::InstantPopup);

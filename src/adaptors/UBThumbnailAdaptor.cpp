@@ -125,7 +125,6 @@ QPixmap UBThumbnailAdaptor::get(std::shared_ptr<UBDocumentProxy> proxy, int page
 void UBThumbnailAdaptor::load(std::shared_ptr<UBDocumentProxy> proxy, QList<std::shared_ptr<QPixmap>>& list)
 {
     list.clear();
-    UBApplication::showMessage(tr("Loading thumbnails (%1 pages)").arg(proxy->pageCount()));
     for(int i=0; i<proxy->pageCount(); i++)
     {
         list.append(std::make_shared<QPixmap>(get(proxy, i)));

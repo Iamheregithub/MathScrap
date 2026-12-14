@@ -25,6 +25,7 @@
  */
 
 
+#include "board/UBPaperInk.h"
 #include "UBDocumentController.h"
 
 #include <QtCore>
@@ -2265,6 +2266,12 @@ void UBDocumentController::setupViews()
             "QToolButton:pressed,QToolButton:checked{background:#dceae4;border-color:#77a99a;}"
         );
         mMainWindow->documentToolBar->setIconSize(QSize(25,25));
+        for (auto action : {mMainWindow->actionNewDocument, mMainWindow->actionNewFolder,
+                            mMainWindow->actionImport, mMainWindow->actionExport, mMainWindow->actionRename,
+                            mMainWindow->actionAddDocumentToFavorites, mMainWindow->actionDuplicate,
+                            mMainWindow->actionDelete, mMainWindow->actionOpen,
+                            mMainWindow->actionAddToWorkingDocument, mMainWindow->actionDocumentAdd})
+            action->setIcon(UBPaperInk::toolIcon(action->objectName()));
         mMainWindow->actionNewDocument->setText(tr("New lesson"));
         mMainWindow->actionOpen->setText(tr("Open lesson"));
         mMainWindow->documentToolBar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
@@ -3837,81 +3844,14 @@ void UBDocumentController::updateActions()
     DeletionType deletionForSelection = deletionTypeForSelection(mSelectionType, selectedIndex, docModel);
     mMainWindow->actionDelete->setEnabled(deletionForSelection != NoDeletion);
 
-    switch (static_cast<int>(deletionForSelection)) {
-    case MoveToTrash :
-        mMainWindow->actionDelete->setText(tr("Trash"));
-        mMainWindow->actionDelete->setToolTip(tr("Trash"));
-        if (mSelectionType == Folder)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-folder.png"));
-        }
-        else if (mSelectionType == Document)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-document.png"));
-        }
-        else if (mSelectionType == Page)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-document-page.png"));
-        }
-        else
-        {//can happen ?
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash.png"));
-        }
-        break;
-    case DeletePage :
-        mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-document-page.png"));
-        mMainWindow->actionDelete->setText(tr("Trash"));
-        mMainWindow->actionDelete->setToolTip(tr("Trash"));
-        break;
-    case CompleteDelete :
-        mMainWindow->actionDelete->setText(tr("Delete"));
-        mMainWindow->actionDelete->setToolTip(tr("Delete"));
-        if (mSelectionType == Folder)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-delete-folder.png"));
-        }
-        else
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-delete-document.png"));
-        }
-        break;
-    case EmptyFolder :
-        if (firstSelectedTreeIndex() == docModel->myDocumentsIndex())
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-my-documents.png"));
-            mMainWindow->actionDelete->setText(tr("Empty"));
-            mMainWindow->actionDelete->setToolTip(tr("Empty"));
-        }
-        else
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-folder.png"));
-            mMainWindow->actionDelete->setText(tr("Delete"));
-            mMainWindow->actionDelete->setToolTip(tr("Delete"));
-        }
-        break;
-    case EmptyTrash :
-        mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-empty.png"));
-        mMainWindow->actionDelete->setText(tr("Empty"));
-        mMainWindow->actionDelete->setToolTip(tr("Empty"));
-        break;
-    case NoDeletion :
-    default:
-        mMainWindow->actionDelete->setText(tr("Trash"));
-        mMainWindow->actionDelete->setToolTip(tr("Trash"));
-        if (mSelectionType == Folder)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-delete-folder.png"));
-        }
-        else if (mSelectionType == Document)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-delete-document.png"));
-        }
-        else if (mSelectionType == Page)
-        {
-            mMainWindow->actionDelete->setIcon(QIcon(":/images/trash-document-page.png"));
-        }
-        break;
-    }
+    QString caption = tr("Trash");
+    if (deletionForSelection == CompleteDelete || deletionForSelection == EmptyFolder)
+        caption = tr("Delete");
+    if (deletionForSelection == EmptyTrash ||
+        (deletionForSelection == EmptyFolder && firstSelectedTreeIndex() == docModel->myDocumentsIndex()))
+        caption = tr("Empty");
+    mMainWindow->actionDelete->setText(caption);
+    mMainWindow->actionDelete->setToolTip(caption);
 
     mMainWindow->actionDocumentAdd->setEnabled((docSelected || pageSelected) && !trashSelected);
     mMainWindow->actionImport->setEnabled(!trashSelected);

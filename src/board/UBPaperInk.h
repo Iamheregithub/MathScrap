@@ -6,6 +6,8 @@
 #include <QString>
 #include <QStringList>
 #include <QIcon>
+#include <QPointF>
+#include <QCursor>
 #include <QElapsedTimer>
 class UBMainWindow;
 class QWidget;
@@ -29,10 +31,15 @@ public:
     static QIcon toolIcon(const QString &id);
     static void editPaletteColour(QWidget *parent, int index, bool marker, bool darkBackground);
     void sync();
+    static int optionRowHeight(bool touch) { return touch ? 48 : 38; }
     int optionsHeight() const;
 protected:
     bool eventFilter(QObject *object,QEvent *event) override;
 private:
+    bool handleSpacePan(QObject *object, QEvent *event);
+    bool mSpaceHeld = false, mPanning = false;
+    QPointF mPanPoint;
+    QCursor mSavedCursor;
     void layoutPanels();
     void layoutDrawingTools();
     void openOptions(const QString &action);

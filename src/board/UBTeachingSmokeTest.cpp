@@ -690,7 +690,7 @@ bool checkPaperInk(QString *error)
             return fail("Right-click editing did not preserve the other palettes, current tool or lesson");
     }
     shape->click();QApplication::processEvents();paper->sync();QApplication::processEvents();auto shapeBar=window->findChild<QToolBar*>("lessonShapeToolbar");
-    if (!shapeBar || !shapeBar->isVisible() || !panel->isHidden() || !aboveCanvas(shapeBar))
+    if (!shapeBar || shapeBar->height() != penOptionsHeight || !shapeBar->isVisible() || !panel->isHidden() || !aboveCanvas(shapeBar))
         return fail("Shape controls are not docked above the canvas");
     if (!perspectivePreserved())
         return fail("Opening Shapes changed the visible zoom or center");
@@ -706,7 +706,27 @@ bool checkPaperInk(QString *error)
     cover->click();
     if (!coverBar->isHidden() || cover->isChecked())
         return fail("Clicking Cover again did not close the sub-toolbar");
-    board->zoomRestore();
+    auto percent = header->findChild<QToolButton*>("paperZoomPercent");
+    if (!percent || percent->text() != QString::number(qRound(board->currentZoom()*100)) + "%")
+        return fail("Incorrect toolbar zoom percentage");
+    window->actionPen->trigger();
+    view->setFocus();
+    QApplication::processEvents();
+    const auto beforePan = sceneCenter();
+    const auto beforeSpace = board->activeScene();
+    const auto beforeInk = UBApplication::undoStack->index();
+    QKeyEvent spaceDown(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+    QKeyEvent spaceUp(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier);
+    QApplication::sendEvent(view, &spaceDown);
+    canvasMouse(QEvent::MouseButtonPress, nearCenter, Qt::LeftButton, Qt::LeftButton);
+    canvasMouse(QEvent::MouseMove, nearCenter - QPoint(60,-50), Qt::NoButton, Qt::LeftButton);
+    canvasMouse(QEvent::MouseButtonRelease, nearCenter - QPoint(60,-50), Qt::LeftButton, Qt::NoButton);
+    QApplication::sendEvent(view, &spaceUp);
+    if (board->activeScene() != beforeSpace || dc->stylusTool() != UBStylusTool::Pen
+        || QLineF(beforePan, sceneCenter()).length() < 5 || beforeInk != UBApplication::undoStack->index())
+        return fail("Space pan did not preserve the lesson, ink or Pen tool");
+    percent->click();
+    if(percent->text() != "100%")return fail("Toolbar zoom reset failed");
     pen->click();QApplication::processEvents();
     if(!board->selectedDocument()||pages->count()!=board->selectedDocument()->pageCount())return fail("Paper page list does not match the lesson");
     const int beforePages=board->selectedDocument()->pageCount();

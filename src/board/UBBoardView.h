@@ -50,6 +50,7 @@ class UBBoardView : public QGraphicsView
     Q_OBJECT
 
 public:
+    bool pointerDown() const { return mMouseButtonIsPressed || mTabletStylusIsPressed; }
 
     UBBoardView(UBBoardController* pController, QWidget* pParent = 0, bool isControl = false, bool isDesktop = false);
     UBBoardView(UBBoardController* pController, int pStartLayer, int pEndLayer, QWidget* pParent = 0, bool isControl = false, bool isDesktop = false);

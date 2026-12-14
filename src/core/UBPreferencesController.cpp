@@ -978,7 +978,9 @@ void UBPreferencesController::rebuildPreferences()
         auto widget = new QWidget; auto layout = new QVBoxLayout(widget);
         layout->setContentsMargins(20,14,20,18); layout->setSpacing(16);
         auto heading = new QLabel(title); auto font = heading->font();font.setPointSize(18);font.setBold(true);heading->setFont(font);
-        layout->addWidget(heading); layout->addWidget(note(description)); return widget;
+        layout->addWidget(heading);
+        if (!description.isEmpty()) layout->addWidget(note(description));
+        return widget;
     };
     auto addSection = [&](QWidget *widget, const QString &id, const QString &title, const QString &keywords) {
         auto scroll = new QScrollArea; scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);
@@ -987,7 +989,7 @@ void UBPreferencesController::rebuildPreferences()
         auto item = new QListWidgetItem(title,mNavigation);item->setData(Qt::UserRole,id);
         item->setData(Qt::UserRole+1,title+" "+keywords);item->setSizeHint(QSize(170,42));
     };
-    auto workspace = page(tr("Workspace"),tr("Choose how MathScrap feels while you teach. Changes take effect immediately."));
+    auto workspace = page(tr("Workspace"),QString());
     auto workspaceLayout = qobject_cast<QVBoxLayout*>(workspace->layout());
     auto appearance = new QGroupBox(tr("Lesson toolbar and pages"));auto appearanceLayout = new QVBoxLayout(appearance);
     mTouchControls = new QCheckBox(tr("Larger controls for touch and interactive boards"));mTouchControls->setObjectName("preferencesTouchControls");

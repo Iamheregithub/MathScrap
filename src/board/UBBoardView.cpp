@@ -227,7 +227,6 @@ void UBBoardView::keyPressEvent (QKeyEvent *event)
             case Qt::Key_Down:
             case Qt::Key_PageDown:
             case Qt::Key_Right:
-            case Qt::Key_Space:
             {
                 mController->nextScene ();
                 break;

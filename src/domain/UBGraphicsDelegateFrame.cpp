@@ -193,17 +193,25 @@ void UBGraphicsDelegateFrame::paint(QPainter *painter, const QStyleOptionGraphic
     Q_UNUSED(widget);
 
 
-    QPainterPath path;
-    path.addRoundedRect(rect(), mFrameWidth / 2, mFrameWidth / 2);
-
-    if (rect().width() > 1 && rect().height() > 1)
-    {
-        QPainterPath extruded;
-        extruded.addRect(rect().adjusted(mFrameWidth, mFrameWidth + mTitleBarHeight, (mFrameWidth * -1), (mFrameWidth * -1)));
-        path = path.subtracted(extruded);
+    if (!mVisible || rect().isEmpty()) return;
+    // Preserve the full grab area even when the visible border is thin.
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    const qreal unit = mDelegate->antiScaleRatio();
+    const QColor teal("#19796e");
+    const qreal inset = mFrameWidth / 2;
+    painter->setPen(QPen(teal, 1.6 * unit));
+    painter->setBrush(Qt::NoBrush);
+    painter->drawRoundedRect(rect().adjusted(inset, inset, -inset, -inset), 4*unit, 4*unit);
+    painter->setBrush(Qt::white);
+    for (auto grip : {mTopResizeGrip, mLeftResizeGrip, mRightResizeGrip, mBottomResizeGrip, mBottomRightResizeGrip})
+        if (grip && grip->isVisible())
+            painter->drawEllipse(grip->rect().center(), 4*unit, 4*unit);
+    if (mRotateButton && mRotateButton->isVisible()) {
+        painter->setBrush(teal);
+        painter->drawEllipse(mRotateButton->mapRectToParent(mRotateButton->boundingRect()).center(), 11*unit, 11*unit);
     }
-
-    painter->fillPath(path, brush());
+    painter->restore();
 }
 
 QPainterPath UBGraphicsDelegateFrame::shape() const
@@ -995,7 +1003,7 @@ void UBGraphicsDelegateFrame::positionHandles()
         mBottomRightResizeGrip->setRect(bottomRightResizeGripRect());
 
         mBottomRightResizeGrip->setVisible(!isLocked);
-        mBottomRightResizeGripSvgItem->setVisible(!isLocked);
+        mBottomRightResizeGripSvgItem->hide();
     }
 
     if (mHasBottomResizeGrip)
@@ -1008,7 +1016,7 @@ void UBGraphicsDelegateFrame::positionHandles()
         mBottomResizeGrip->setRect(bottomResizeGripRect());
 
         mBottomResizeGrip->setVisible(!isLocked);
-        mBottomResizeGripSvgItem->setVisible(!isLocked);
+        mBottomResizeGripSvgItem->hide();
     }
 
     if (mHasLeftResizeGrip)
@@ -1021,7 +1029,7 @@ void UBGraphicsDelegateFrame::positionHandles()
         mLeftResizeGrip->setRect(leftResizeGripRect());
 
         mLeftResizeGrip->setVisible(!isLocked);
-        mLeftResizeGripSvgItem->setVisible(!isLocked);
+        mLeftResizeGripSvgItem->hide();
     }
 
     if (mHasRightResizeGrip)
@@ -1034,7 +1042,7 @@ void UBGraphicsDelegateFrame::positionHandles()
         mRightResizeGrip->setRect(rightResizeGripRect());
 
         mRightResizeGrip->setVisible(!isLocked);
-        mRightResizeGripSvgItem->setVisible(!isLocked);
+        mRightResizeGripSvgItem->hide();
     }
 
     if (mHasTopResizeGrip)
@@ -1047,7 +1055,7 @@ void UBGraphicsDelegateFrame::positionHandles()
         mTopResizeGrip->setRect(topResizeGripRect());
 
         mTopResizeGrip->setVisible(!isLocked);
-        mTopResizeGripSvgItem->setVisible(!isLocked);
+        mTopResizeGripSvgItem->hide();
     }
 
     mRotateButton->setParentItem(this);

@@ -50,6 +50,17 @@ QIcon inkIcon(const QString &name)
         {"actionCapture","M3 8V3h5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5 M7 7h10v10H7z"},
         {"actionVirtualKeyboard","M2 5h20v14H2z M6 9h1 M11 9h1 M16 9h1 M6 13h1 M11 13h1 M16 13h1 M7 16h10"},
         {"actionSnap","M5 3v10a7 7 0 0 0 14 0V3h-4v10a3 3 0 0 1-6 0V3z M5 7h4 M15 7h4"},
+        {"actionNewDocument","M5 2h9l5 5v15H5z M14 2v6h5 M8 14h8 M12 10v8"},
+        {"actionNewFolder","M2 6h8l2 2h10v12H2z M9 14h6 M12 11v6"},
+        {"actionImport","M4 15v6h16v-6 M12 2v14 M7 11l5 5 5-5"},
+        {"actionExport","M4 15v6h16v-6 M12 16V2 M7 7l5-5 5 5"},
+        {"actionRename","M4 16L17 3l4 4L8 20l-5 1z M14 6l4 4 M12 21h9"},
+        {"actionAddDocumentToFavorites","M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"},
+        {"actionDuplicate","M8 8h13v13H8z M4 16H3V3h13v1"},
+        {"actionDelete","M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7"},
+        {"actionOpen","M3 18V5h7l2 3h7v3 M3 20l3-9h16l-3 9z"},
+        {"actionAddToWorkingDocument","M3 3h18v14H3z M8 22l4-5 4 5 M9 10h6 M12 7v6"},
+        {"actionDocumentAdd","M8 2h12v16 M4 6h13v16H4z M7 14h7 M10.5 10.5v7"},
         {"actionNewPage","M12 4v16 M4 12h16"},
         {"leaf","M5 19Q0 6 19 3q2 15-14 16z M5 19L16 6"}
     };
@@ -60,6 +71,20 @@ QIcon inkIcon(const QString &name)
         QSvgRenderer renderer(svg);QPixmap pix(64,64);pix.fill(Qt::transparent);QPainter p(&pix);renderer.render(&p);p.end();icon.addPixmap(pix,mode);
     }
     return icon;
+}
+QIcon penIcon()
+{
+    auto settings = UBSettings::settings();
+    auto colour = settings->penColors(settings->isDarkBackground()).value(settings->penColorIndex(), QColor(Qt::black));
+    colour.setAlpha(255);
+    QPixmap pix = inkIcon("actionPen").pixmap(64,64);
+    QPainter p(&pix);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(QColor("#7e918c"), 2));
+    p.setBrush(colour);
+    p.drawEllipse(QRectF(35,35,27,27));
+    p.end();
+    return QIcon(pix);
 }
 QIcon pageIcon(const QPixmap &pix)
 {
@@ -73,8 +98,8 @@ public:
         p->save();p->setRenderHint(QPainter::Antialiasing);
         const bool selected=o.state&QStyle::State_Selected;
         const QRect frame=o.rect.adjusted(1,1,-1,-1);
-        p->setPen(QPen(QColor(selected?"#c69c47":"#ded8cc"),selected?2:1));
-        p->setBrush(QColor(selected?"#fbf5e4":"#f1ecdf"));p->drawRoundedRect(frame,7,7);
+        p->setPen(QPen(QColor(selected?"#328579":"#ded8cc"),selected?2:1));
+        p->setBrush(QColor(selected?"#dceae4":"#f1ecdf"));p->drawRoundedRect(frame,7,7);
         const QRect preview=frame.adjusted(9,9,-9,-26);
         const QPixmap pix=qvariant_cast<QIcon>(index.data(Qt::DecorationRole)).pixmap(QSize(236,164));
         if(!pix.isNull()){
@@ -82,7 +107,7 @@ public:
             const QRect paper(preview.center()-QPoint(size.width()/2,size.height()/2),size);
             p->drawPixmap(paper,pix);p->setPen(QColor("#e5e0d6"));p->setBrush(Qt::NoBrush);p->drawRect(paper.adjusted(0,0,-1,-1));
         }
-        p->setPen(QColor(selected?"#6e5429":"#53625b"));
+        p->setPen(QColor(selected?"#135a51":"#53625b"));
         p->drawText(QRect(frame.left(),frame.bottom()-22,frame.width(),20),Qt::AlignCenter,index.data().toString());p->restore();
     }
 };
@@ -91,7 +116,7 @@ QString toolbarStyle()
     return "QFrame#paperTopBar,QFrame#paperToolOptions,QToolBar#lessonCoverToolbar,QToolBar#lessonShapeToolbar "
            "{background:#f8f5ec;border:0;border-bottom:1px solid #ded8cc;}"
            "QToolBar {spacing:3px;padding:3px 8px;}"
-           "QToolBar#lessonCoverToolbar {padding:3px;}"
+           "QToolBar#lessonCoverToolbar,QToolBar#lessonShapeToolbar {padding:2px;} QToolBar#lessonShapeToolbar QToolButton {padding:1px;}"
            "QToolButton {background:transparent;border:1px solid transparent;border-radius:9px;color:#273b3b;padding:5px;} QToolButton:hover {background:#eee9dd;} QToolButton:checked {background:#dceae4;border-color:#77a99a;} QToolButton:pressed {background:#c9ded4;} QLabel {color:#56625b;background:transparent;}";
 }
 }
@@ -110,14 +135,15 @@ void UBPaperInk::applyPreferences(){
 }
 QToolButton *UBPaperInk::button(QAction *source,const QString &label,QWidget *parent)
 {
-    auto b=new QToolButton(parent);b->setObjectName("paper-"+source->objectName());b->setAutoRaise(true);
+    auto b=new QToolButton(parent);b->setFocusPolicy(Qt::NoFocus);b->setObjectName("paper-"+source->objectName());b->setAutoRaise(true);
     auto dash=source->objectName()=="actionLine"?mWindow->findChild<QAction*>("actionTeachingDash"):nullptr;
     const bool zoom = source == mWindow->actionZoomIn || source == mWindow->actionZoomOut;
     auto proxy=new QAction(b);proxy->setText(label);proxy->setToolTip(source->toolTip());
     auto update=[this,source,proxy,label,dash]{
         const bool dashed=dash&&UBSettings::settings()->value("Teaching/DashedLines",false).toBool();
         proxy->setText(dashed ? tr("Dashed") : label);
-        proxy->setIcon(inkIcon(dashed ? QString("actionTeachingDash") : source->objectName()));
+        proxy->setIcon(source == mWindow->actionPen ? penIcon()
+            : inkIcon(dashed ? QString("actionTeachingDash") : source->objectName()));
         proxy->setToolTip(source->toolTip());
         proxy->setEnabled(source->isEnabled());proxy->setCheckable(source->isCheckable());
         proxy->setChecked((source->isChecked()||(dash&&dash->isChecked())));
@@ -187,7 +213,7 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
     header->setStyleSheet(toolbarStyle());
     auto headerLayout = new QHBoxLayout(header);
     headerLayout->setContentsMargins(8, 3, 8, 3);
-    headerLayout->setSpacing(3);
+    headerLayout->setSpacing(1);
     toolbarLayout->addWidget(header);
 
     auto documents = button(mWindow->actionDocument, tr("Documents"), header);
@@ -230,7 +256,7 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
     // Let the row shrink before the navigation controls. Hidden tools go in Settings.
     drawingLayout->setSizeConstraint(QLayout::SetNoConstraint);
     drawingLayout->setContentsMargins(0, 0, 0, 0);
-    drawingLayout->setSpacing(3);
+    drawingLayout->setSpacing(2);
     headerLayout->addWidget(mDrawingTools, 1);
     // Keep right-hand navigation at the edge when GraphDesk hides drawing tools.
     headerLayout->addStretch();
@@ -238,6 +264,21 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
     for (auto action : {mWindow->actionUndo, mWindow->actionRedo})
         headerLayout->addWidget(button(action, QString(), header));
 
+    auto zoom = new QToolButton(header);
+    zoom->setObjectName("paperZoomPercent");
+    zoom->setToolTip(tr("Reset zoom"));
+    zoom->setFocusPolicy(Qt::NoFocus);
+    zoom->setFixedWidth(zoom->fontMetrics().horizontalAdvance("1000%") + 15);
+    auto board = UBApplication::boardController;
+    const auto refreshZoom = [zoom, board] {
+        zoom->setText(QString::number(qRound(100 * board->currentZoom())) + "%");
+    };
+    connect(board, &UBBoardController::zoomChanged, zoom, refreshZoom);
+    connect(board, &UBBoardController::activeSceneChanged, zoom, refreshZoom);
+    connect(zoom, &QToolButton::clicked, board, [board] { board->zoomRestore(); });
+    connect(mWindow->teachingTabs(), &QTabWidget::currentChanged, zoom, [zoom](int index) { zoom->setVisible(index == 0); });
+    refreshZoom();
+    headerLayout->addWidget(zoom);
     mPageToggle = new QToolButton(header);
     mPageToggle->setIcon(inkIcon("pages"));
     mPageToggle->setToolTip(tr("Show or hide pages"));
@@ -287,7 +328,7 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
     mPages=new QFrame(view);mPages->setObjectName("paperPages");auto pl=new QVBoxLayout(mPages);pl->setContentsMargins(12,14,12,12);pl->setSpacing(10);
     auto title=new QLabel(tr("Pages"));title->setStyleSheet("font-size:14px;font-weight:600;color:#344a43;");pl->addWidget(title);
     mPageList=new QListWidget;mPageList->setObjectName("paperPageList");mPageList->setItemDelegate(new PaperPageDelegate(mPageList));mPageList->setViewMode(QListView::IconMode);mPageList->setFlow(QListView::TopToBottom);mPageList->setWrapping(false);mPageList->setMovement(QListView::Static);mPageList->setResizeMode(QListView::Adjust);mPageList->setIconSize(QSize(118,82));mPageList->setSpacing(7);mPageList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);pl->addWidget(mPageList);
-    mPages->setStyleSheet("QFrame#paperPages{background:#f6f2e8;border:0;border-right:1px solid #ded8cc;} QListWidget{background:transparent;border:0;color:#53625b;outline:0;} QListWidget::item{background:#fffdf8;border:1px solid #ded8cc;border-radius:7px;padding:5px;} QListWidget::item:selected{border:2px solid #c69c47;background:#fbf5e4;color:#6e5429;} QToolButton{background:#fffdf8;border:1px solid #ded8cc;border-radius:8px;padding:8px;}");
+    mPages->setStyleSheet("QFrame#paperPages{background:#f6f2e8;border:0;border-right:1px solid #ded8cc;} QListWidget{background:transparent;border:0;color:#53625b;outline:0;} QListWidget::item{background:#fffdf8;border:1px solid #ded8cc;border-radius:7px;padding:5px;} QListWidget::item:selected{border:2px solid #328579;background:#dceae4;color:#135a51;} QToolButton{background:#fffdf8;border:1px solid #ded8cc;border-radius:8px;padding:8px;}");
     auto add=button(mWindow->actionNewPage,tr("Add page"),mPages);add->setIcon(inkIcon("plus"));add->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);pl->addWidget(add);
     connect(mPageList,&QListWidget::itemClicked,this,[this](QListWidgetItem *item){goToPage(item->data(Qt::UserRole).toInt());});
     mToolOptions = new QFrame(mToolbarArea);
@@ -426,8 +467,7 @@ void UBPaperInk::rebuild()
     const QStringList defaults=defaultTools();
     QStringList order=UBSettings::settings()->value("Teaching/BottomOrder",defaults).toStringList();order.removeDuplicates();for(const auto &id:defaults)if(!order.contains(id))order<<id;
     const bool touch=UBSettings::settings()->value("Teaching/TouchFriendly",false).toBool();
-    const int optionsHeight = (touch ? 42 : 32) + mToolOptions->layout()->contentsMargins().top()
-        + mToolOptions->layout()->contentsMargins().bottom();
+    const int optionsHeight = optionRowHeight(touch);
     mToolOptions->setFixedHeight(optionsHeight);
     mWindow->findChild<QToolBar*>("lessonCoverToolbar")->setFixedHeight(optionsHeight);
     if (!order.contains("actionZoomOut"))
@@ -460,6 +500,8 @@ void UBPaperInk::refreshPen()
     if(mClosing)return;
     auto dc=UBDrawingController::drawingController();auto s=UBSettings::settings();const int tool=optionsTool();
     const bool touch=s->value("Teaching/TouchFriendly",false).toBool();
+    if (auto pen = mDrawingTools->findChild<QToolButton*>("paper-actionPen"))
+        pen->defaultAction()->setIcon(penIcon());
     const auto colours=tool==UBStylusTool::Marker?s->markerColors(s->isDarkBackground()):s->penColors(s->isDarkBackground());
     for(int i=0;i<mColours.size()&&i<colours.size();++i){mColours[i]->setFixedSize(touch?39:31,touch?42:32);mColours[i]->setIconSize(touch?QSize(28,28):QSize(22,22));QPixmap pix(44,44);pix.fill(Qt::transparent);QPainter p(&pix);p.setRenderHint(QPainter::Antialiasing);p.setPen(QPen(QColor("#b8b2a5"),1));auto c=colours[i];c.setAlpha(255);p.setBrush(c);p.drawEllipse(QRectF(3,3,38,38));p.end();mColours[i]->setIcon(QIcon(pix));mColours[i]->setChecked((tool==UBStylusTool::Marker?s->markerColorIndex():s->penColorIndex())==i);mColours[i]->setToolTip(tr("%1 · Right-click to change").arg(colours[i].name()));mColours[i]->setVisible(tool!=UBStylusTool::Eraser);}
     const QString mode=tool==UBStylusTool::Marker?"marker":tool==UBStylusTool::Line?(s->value("Teaching/DashedLines",false).toBool()?"dashed":"solid"):"pen";
@@ -548,6 +590,10 @@ void UBPaperInk::layoutPanels()
 }
 void UBPaperInk::layoutDrawingTools()
 {
+    for (auto nav : mNavigationButtons) {
+        if (nav->defaultAction() && nav->defaultAction()->objectName() == "paperGraphDesk")
+            nav->setToolButtonStyle(mHeader->width() < 1100 ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    }
     auto layout = mDrawingTools->layout();
     const auto margins = layout->contentsMargins();
     int remaining = mDrawingTools->width() - margins.left() - margins.right();
@@ -723,9 +769,79 @@ bool UBPaperInk::routeTabletEvent(QWidget *receiver,QTabletEvent *event)
     return true;
 }
 
+// Pan directly so the drawing controller, colour, selection and options stay intact.
+bool UBPaperInk::handleSpacePan(QObject *object, QEvent *event)
+{
+    auto board = UBApplication::boardController;
+    auto view = board->controlView();
+    if (!view) return false;
+    auto canvas = view->viewport();
+    const auto type = event->type();
+    if ((mSpaceHeld || mPanning) && (type == QEvent::ApplicationDeactivate
+        || (type == QEvent::WindowDeactivate && object == mWindow)
+        || (type == QEvent::Hide && (object == canvas || object == view))
+        || (type == QEvent::FocusOut && object == view))) {
+        mSpaceHeld = mPanning = false;
+        canvas->setCursor(mSavedCursor);
+        return false;
+    }
+    if (type == QEvent::KeyPress || type == QEvent::KeyRelease || type == QEvent::ShortcutOverride) {
+        auto key = static_cast<QKeyEvent*>(event);
+        if (key->key() != Qt::Key_Space) return false;
+        if (type == QEvent::KeyRelease) {
+            if (!mSpaceHeld) return false;
+            if (!key->isAutoRepeat()) {
+                mSpaceHeld = false;
+                if (!mPanning) canvas->setCursor(mSavedCursor);
+            }
+            key->accept();
+            return true;
+        }
+        if (!mSpaceHeld) {
+            if (key->modifiers() != Qt::NoModifier || !mDrawingTools->isVisible()
+                || (object != view && object != canvas && object != mWindow)
+                || QApplication::activeModalWidget() || QApplication::activePopupWidget()
+                || view->pointerDown()) return false;
+            auto scene = board->activeScene();
+            if (!scene) return false;
+            auto focus = scene->focusItem();
+            if (focus && (focus->flags().testFlag(QGraphicsItem::ItemAcceptsInputMethod)
+                || dynamic_cast<QGraphicsTextItem*>(focus) || dynamic_cast<QGraphicsProxyWidget*>(focus)))
+                return false;
+            if (type == QEvent::KeyPress && !key->isAutoRepeat()) {
+                if (!mPanning) mSavedCursor = canvas->cursor();
+                mSpaceHeld = true;
+                if (!mPanning) canvas->setCursor(Qt::OpenHandCursor);
+            }
+        }
+        key->accept();
+        return true;
+    }
+    if ((!mSpaceHeld && !mPanning) || object != canvas) return false;
+    const bool press = type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick || type == QEvent::TabletPress;
+    const bool release = type == QEvent::MouseButtonRelease || type == QEvent::TabletRelease;
+    if (!press && !release && type != QEvent::MouseMove && type != QEvent::TabletMove) return false;
+    auto pointer = static_cast<QSinglePointEvent*>(event);
+    if (press && pointer->button() == Qt::LeftButton) {
+        mPanning = true;
+        mPanPoint = pointer->position();
+        canvas->setCursor(Qt::ClosedHandCursor);
+    } else if (release && pointer->button() == Qt::LeftButton) {
+        mPanning = false;
+        canvas->setCursor(mSpaceHeld ? QCursor(Qt::OpenHandCursor) : mSavedCursor);
+    } else if (mPanning && !press && !release) {
+        const auto delta = pointer->position() - mPanPoint;
+        mPanPoint = pointer->position();
+        board->handScroll(delta.x(), delta.y());
+    }
+    event->accept();
+    return true;
+}
+
 bool UBPaperInk::eventFilter(QObject *object,QEvent *event)
 {
     if(mClosing)return false;
+    if(handleSpacePan(object,event))return true;
     auto view=UBApplication::boardController->controlView();
     auto widget=qobject_cast<QWidget*>(object);
     if(widget&&(event->type()==QEvent::TabletPress||event->type()==QEvent::TabletMove||event->type()==QEvent::TabletRelease))

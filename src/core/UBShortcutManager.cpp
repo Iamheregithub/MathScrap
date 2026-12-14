@@ -214,7 +214,7 @@ void UBShortcutManager::addMainActions(UBMainWindow *mainWindow)
     action = new QAction(this);
     action->setText(mainWindow->actionForward->text());
     action->setToolTip(mainWindow->actionForward->toolTip());
-    action->setShortcuts( { QKeySequence(Qt::Key_Down), QKeySequence(Qt::Key_PageDown), QKeySequence(Qt::Key_Right), QKeySequence(Qt::Key_Space) } );
+    action->setShortcuts( { QKeySequence(Qt::Key_Down), QKeySequence(Qt::Key_PageDown), QKeySequence(Qt::Key_Right) } );
     action->setProperty("builtIn", true);
     actions << action;
 
