@@ -1079,7 +1079,16 @@ bool checkTabletMenus(QString *error)
     tap(functions->mapToGlobal(functions->rect().center()));finishPopup();guard.stop();QObject::disconnect(connection);
     if(!selected||menu->isVisible()){window->grab().save(QFileInfo(qEnvironmentVariable("TEACHING_SMOKE_REPORT")).dir().filePath("popup-failure-window.png"));*error=QString("Functions menu: selected=%1 visible=%2 buttonVisible=%3 timer=%4 menuAtTimer=%5 popup=%6 button=%7,%8").arg(selected).arg(menu->isVisible()).arg(functions->isVisible()).arg(callback).arg(menuAtCallback).arg(popupName).arg(functions->mapToGlobal(QPoint()).x()).arg(functions->mapToGlobal(QPoint()).y());return false;}
     menu->popup(functions->mapToGlobal(QPoint(0,-menu->sizeHint().height())));QApplication::processEvents();
-    const int before=UBApplication::undoStack->index();tap(viewport->mapToGlobal(QPoint(viewport->width()/2,viewport->height()/4)));
+    // The menu follows the toolbar. Pick a point on the canvas outside its actual bounds.
+    const QRect canvasBounds(viewport->mapToGlobal(QPoint()), viewport->size());
+    const auto freeArea = QRegion(canvasBounds.adjusted(24,24,-24,-24))
+        .subtracted(QRegion(menu->frameGeometry().adjusted(-12,-12,12,12)));
+    QRect outside;
+    for (const auto &part : freeArea)
+        if (part.width()*part.height() > outside.width()*outside.height()) outside = part;
+    if (!menu->isVisible() || outside.isEmpty()) { *error="Cannot locate canvas outside Functions menu"; return false; }
+    const int before=UBApplication::undoStack->index();
+    tap(outside.center());
     if(menu->isVisible()||UBApplication::undoStack->index()!=before){*error="Stylus outside tap did not dismiss Functions safely";return false;}
     auto board=UBApplication::boardController;
     auto doc=UBPersistenceManager::persistenceManager()->createNewDocument(UBPersistenceManager::myDocumentsName,"Stylus shape menus",true);

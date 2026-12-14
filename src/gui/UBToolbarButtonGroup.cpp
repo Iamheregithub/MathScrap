@@ -51,8 +51,8 @@ public:
 protected:
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
-        p.fillRect(rect(), isChecked()?QColor("#e4f1f5"):QColor("#c4c4c4"));
-        p.setPen(QPen(isChecked()?QColor("#147d92"):QColor("#777777"),isChecked()?2:1));
+        p.fillRect(rect(), isChecked()?QColor("#dceae4"):QColor("#c4c4c4"));
+        p.setPen(QPen(isChecked()?QColor("#19796e"):QColor("#777777"),isChecked()?2:1));
         p.drawRect(rect().adjusted(1,1,-2,-2));
         const QRect swatch((width()-18)/2,(height()-18)/2,18,18);
         p.fillRect(swatch,property("swatchColour").value<QColor>());
@@ -125,7 +125,7 @@ UBToolbarButtonGroup::UBToolbarButtonGroup(QToolBar *toolBar, const QList<QActio
         if (colourGrid) {
             button->setObjectName(QString("lessonColour%1").arg(i + 1));
             button->setIconSize(QSize(18,18));
-            button->setStyleSheet("QToolButton {width:32px;height:28px;min-width:32px;max-width:32px;min-height:28px;max-height:28px;margin:0;padding:0;border:1px solid #777;border-radius:2px;background:#c4c4c4;} QToolButton:checked {border:2px solid #147d92;background:#e4f1f5;} QToolButton:pressed {background:#eeeeee;}");
+            button->setStyleSheet("QToolButton {width:32px;height:28px;min-width:32px;max-width:32px;min-height:28px;max-height:28px;margin:0;padding:0;border:1px solid #777;border-radius:2px;background:#c4c4c4;} QToolButton:checked {border:2px solid #19796e;background:#dceae4;} QToolButton:pressed {background:#eeeeee;}");
             button->setFixedSize(32,28);
         }
         horizontalLayout->addWidget(button, colourGrid ? i / 5 : 0, colourGrid ? i % 5 : i);

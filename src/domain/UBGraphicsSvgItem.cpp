@@ -43,6 +43,7 @@
 
 #include "UBGraphicsScene.h"
 #include "UBGraphicsItemDelegate.h"
+#include "UBGraphicsDelegateFrame.h"
 #include "UBGraphicsPixmapItem.h"
 
 #include "core/UBApplication.h"
@@ -217,7 +218,7 @@ void UBGraphicsSvgItem::paint(QPainter *painter, const QStyleOptionGraphicsItem 
     } else QGraphicsSvgItem::paint(painter, &styleOption, widget);
     if(isTeachingShape()||isLessonCover()||mFileData.contains("mathscrap-formula")) {
         // A light outline conveys selection without obscuring the diagram.
-        if(isSelected()) {painter->save();QPen pen(QColor("#147d92"),1,Qt::DashLine);pen.setCosmetic(true);painter->setPen(pen);painter->setBrush(Qt::NoBrush);painter->drawRect(boundingRect().adjusted(1,1,-1,-1));painter->restore();}
+        if(isSelected() && (!Delegate()->frame() || !Delegate()->frame()->isVisible())) {painter->save();QPen pen(QColor("#19796e"),1,Qt::DashLine);pen.setCosmetic(true);painter->setPen(pen);painter->setBrush(Qt::NoBrush);painter->drawRect(boundingRect().adjusted(1,1,-1,-1));painter->restore();}
     } else Delegate()->postpaint(painter, option, widget);
 }
 
@@ -374,7 +375,7 @@ class TeachingVertexHandle : public QGraphicsEllipseItem {
 public:
     TeachingVertexHandle(UBGraphicsSvgItem *item, int index)
         : QGraphicsEllipseItem(-6,-6,12,12,item), mItem(item), mIndex(index) {
-        setBrush(QColor("#ffffff")); setPen(QPen(QColor("#147d92"),2));
+        setBrush(QColor("#ffffff")); setPen(QPen(QColor("#19796e"),2));
         setFlag(QGraphicsItem::ItemIgnoresTransformations);
         setAcceptedMouseButtons(Qt::LeftButton);
         setCursor(Qt::SizeAllCursor);

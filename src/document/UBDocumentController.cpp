@@ -541,28 +541,28 @@ QVariant UBDocumentTreeModel::data(const QModelIndex &index, int role) const
 
             if (isBrokenDocumentNode)
             {
-                return QIcon(":images/toolbar/warning.png");
+                return UBPaperInk::toolIcon("documentWarning");
             }
 
             if (mCurrentNode && mCurrentNode == dataNode)
             {
-                return QIcon(":images/currentDocument.png");
+                return UBPaperInk::toolIcon("documentCurrent");
             }
 
             if (index == trashIndex())
             {
-                return QIcon(":images/trash.png");
+                return UBPaperInk::toolIcon("actionDelete");
             }
 
             if (isConstant(index))
             {
-                return QIcon(":images/libpalette/ApplicationsCategory.svg");
+                return UBPaperInk::toolIcon("documentLibrary");
             }
 
             switch (static_cast<int>(dataNode->nodeType()))
             {
                 case UBDocumentTreeNode::Catalog :
-                    return QIcon(":images/folder.png");
+                    return UBPaperInk::toolIcon("documentFolder");
 
                 case UBDocumentTreeNode::Document :
                 {
@@ -570,18 +570,18 @@ QVariant UBDocumentTreeModel::data(const QModelIndex &index, int role) const
 
                     if (proxy && proxy->isInFavoriteList())
                     {
-                        return QIcon(":images/libpalette/miniFavorite.png");
+                        return UBPaperInk::toolIcon("actionAddDocumentToFavorites");
                     }
 
                     const auto version = QVersionNumber::fromString(proxy->metaData(UBSettings::documentVersion).toString());
 
                     if (version <= QVersionNumber::fromString(UBSettings::currentFileVersion))
                     {
-                        return QIcon(":images/toolbar/board.png");
+                        return UBPaperInk::toolIcon("lesson");
                     }
                     else
                     {
-                        return QIcon(":images/toolbar/warning.png");
+                        return UBPaperInk::toolIcon("documentWarning");
                     }
                 }
             }
@@ -2237,6 +2237,12 @@ void UBDocumentController::setupViews()
         mDocumentUI = new Ui::documents();
 
         mDocumentUI->setupUi(mDocumentWidget);
+        auto orderButton = mDocumentUI->sortOrder;
+        auto updateSortIcon = [orderButton](bool descending) {
+            orderButton->setIcon(UBPaperInk::toolIcon(descending ? "sortDescending" : "sortAscending"));
+        };
+        connect(orderButton, &QToolButton::toggled, orderButton, updateSortIcon);
+        updateSortIcon(orderButton->isChecked());
         // The Documents workspace uses the same Paper & Ink surfaces as the lesson.
         // Keep all existing actions, sorting, tree drag/drop and thumbnail behaviour.
         mDocumentWidget->setObjectName("paperDocumentsWorkspace");

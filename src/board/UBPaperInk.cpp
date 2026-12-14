@@ -50,6 +50,12 @@ QIcon inkIcon(const QString &name)
         {"actionCapture","M3 8V3h5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5 M7 7h10v10H7z"},
         {"actionVirtualKeyboard","M2 5h20v14H2z M6 9h1 M11 9h1 M16 9h1 M6 13h1 M11 13h1 M16 13h1 M7 16h10"},
         {"actionSnap","M5 3v10a7 7 0 0 0 14 0V3h-4v10a3 3 0 0 1-6 0V3z M5 7h4 M15 7h4"},
+        {"documentWarning","M12 3l10 18H2z M12 9v5 M12 17v.3"},
+        {"documentCurrent","M5 2h9l5 5v15H5z M14 2v6h5 M8 14l3 3 5-6"},
+        {"documentFolder","M2 6h8l2 2h10v12H2z"},
+        {"documentLibrary","M4 4v16 M9 4v16 M14 5l5 15"},
+        {"sortAscending","M6 20V4 M2 8l4-4 4 4 M13 6h3 M13 12h5 M13 18h8"},
+        {"sortDescending","M6 4v16 M2 16l4 4 4-4 M13 6h8 M13 12h5 M13 18h3"},
         {"actionNewDocument","M5 2h9l5 5v15H5z M14 2v6h5 M8 14h8 M12 10v8"},
         {"actionNewFolder","M2 6h8l2 2h10v12H2z M9 14h6 M12 11v6"},
         {"actionImport","M4 15v6h16v-6 M12 2v14 M7 11l5 5 5-5"},
@@ -125,7 +131,13 @@ QString UBPaperInk::toolLabel(const QString &id){
     const QMap<QString,QString> names={{"actionSelector",tr("Select")},{"actionPen",tr("Pen")},{"actionMarker",tr("Highlight")},{"actionEraser",tr("Eraser")},{"actionPaperEraseAll",tr("Erase All")},{"actionLine",tr("Line")},{"actionTeachingShapes",tr("Shapes")},{"actionLessonCover",tr("Cover")},{"actionText",tr("Text")},{"actionTeachingFunctions",tr("Functions")},{"actionZoomIn",tr("Zoom In")},{"actionZoomOut",tr("Zoom Out")}};
     return names.value(id);
 }
-QIcon UBPaperInk::toolIcon(const QString &id){return inkIcon(id);}
+QIcon UBPaperInk::toolIcon(const QString &id)
+{
+    // Tree views request the same decorations for every visible row.
+    static QMap<QString,QIcon> cache;
+    if (!cache.contains(id)) cache.insert(id, inkIcon(id));
+    return cache.value(id);
+}
 void UBPaperInk::applyPreferences(){
     // Applying customization rebuilds the buttons. Cancel any pending hover
     // before its button is destroyed, and close options opened by the old setting.
@@ -339,6 +351,7 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
     optionsLayout->setSpacing(3);
     for (int i = 0; i < 10; ++i) {
         auto swatch = new QToolButton(mToolOptions);
+        swatch->setFocusPolicy(Qt::NoFocus);
         swatch->setObjectName(QString("paperColour%1").arg(i));
         swatch->setCheckable(true);
         swatch->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -355,6 +368,7 @@ UBPaperInk::UBPaperInk(UBMainWindow *window):QObject(window),mWindow(window)
     }
     for (int i = 0; i < 3; ++i) {
         auto width = new QToolButton(mToolOptions);
+        width->setFocusPolicy(Qt::NoFocus);
         width->setObjectName(QString("paperWidth%1").arg(i));
         width->setCheckable(true);
         width->setIconSize(QSize(24, 14));
@@ -592,7 +606,7 @@ void UBPaperInk::layoutDrawingTools()
 {
     for (auto nav : mNavigationButtons) {
         if (nav->defaultAction() && nav->defaultAction()->objectName() == "paperGraphDesk")
-            nav->setToolButtonStyle(mHeader->width() < 1100 ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+            nav->setToolButtonStyle(mHeader->width() < 1000 ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
     }
     auto layout = mDrawingTools->layout();
     const auto margins = layout->contentsMargins();
@@ -841,7 +855,8 @@ bool UBPaperInk::handleSpacePan(QObject *object, QEvent *event)
 bool UBPaperInk::eventFilter(QObject *object,QEvent *event)
 {
     if(mClosing)return false;
-    if(handleSpacePan(object,event))return true;
+    if ((mSpaceHeld || mPanning || event->type() == QEvent::ShortcutOverride
+         || event->type() == QEvent::KeyPress) && handleSpacePan(object,event)) return true;
     auto view=UBApplication::boardController->controlView();
     auto widget=qobject_cast<QWidget*>(object);
     if(widget&&(event->type()==QEvent::TabletPress||event->type()==QEvent::TabletMove||event->type()==QEvent::TabletRelease))
